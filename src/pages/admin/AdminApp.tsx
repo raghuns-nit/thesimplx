@@ -577,7 +577,7 @@ function BrandsTab({ brands, products, onRefresh }: { brands: Brand[]; products:
             ) : brands.map((b) => (
               <tr key={b.id} style={{ borderBottom: '1px solid var(--border)' }}>
                 <td style={{ padding: '0.75rem 1rem' }}>
-                  <img src={b.image_url || '/placeholder.png'} alt={b.name} style={{ width: '48px', height: '48px', objectFit: 'cover', borderRadius: 'var(--radius-sm)' }}
+                  <img src={b.image_url || '/placeholder.png'} alt={b.name} style={{ width: '48px', height: '48px', objectFit: 'contain', padding: '0.25rem', boxSizing: 'border-box', borderRadius: 'var(--radius-sm)' }}
                     onError={(e) => { (e.target as HTMLImageElement).src = '/placeholder.png'; }} />
                 </td>
                 <td style={{ padding: '0.75rem 1rem' }}>
