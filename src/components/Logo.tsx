@@ -14,7 +14,6 @@ export default function Logo({ width = 176, alt = 'Simplx World', variant = 'def
 
   const baseStyle: React.CSSProperties = {
     maxWidth: `${width}px`,
-    maxHeight: '100%',
     width: 'auto',
     height: 'auto',
     ...style,
@@ -27,7 +26,8 @@ export default function Logo({ width = 176, alt = 'Simplx World', variant = 'def
   const finalStyle = { ...baseStyle, ...variantStyle };
 
   const handleError = (event: React.SyntheticEvent<HTMLImageElement>) => {
-    if (event.currentTarget.src.endsWith('/logo.svg')) return;
+    if (event.currentTarget.dataset.fallbackApplied) return;
+    event.currentTarget.dataset.fallbackApplied = 'true';
     event.currentTarget.src = '/logo.svg';
   };
 

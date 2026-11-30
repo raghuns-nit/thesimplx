@@ -52,7 +52,7 @@ export default function Header({ onOpenWhatsApp }: HeaderProps) {
       <div style={{ padding: '0.75rem 0' }}>
         <div className="container header-inner" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minWidth: 0, overflow: 'visible' }}>
           <Link to="/" className="logo-container" style={{ display: 'flex', alignItems: 'center' }}>
-            <Logo width={176} alt="Simplx World" shimmer style={{ maxHeight: '44px' }} />
+            <Logo width={176} alt="Simplx World" shimmer style={{ height: '44px', width: 'auto' }} />
           </Link>
           <nav ref={navRef} style={{ display: 'flex', gap: '0.25rem', alignItems: 'center', overflowX: 'auto', scrollbarWidth: 'none', msOverflowStyle: 'none' }} className="header-nav" onClick={(event) => event.stopPropagation()}>
             <Link to="/" className="nav-group-summary" style={{ color: location.pathname === '/' ? 'var(--accent)' : 'var(--text-muted)', display: 'inline-flex', textDecoration: 'none' }} onClick={() => setOpenGroup(null)}>
