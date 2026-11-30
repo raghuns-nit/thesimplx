@@ -7,7 +7,7 @@ import type { Category, Product, Enquiry, ActivityLog, Settings, AboutProfile, B
 import {
   LayoutDashboard, FolderTree, Package, Mail, Settings as SettingsIcon, History,
   ClipboardList, LogOut, Menu, X, Plus, Pencil, Trash2, AlertTriangle, IndianRupee,
-  Archive, RotateCcw, Tag,
+  Archive, RotateCcw, Tag, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react';
 import Logo from '../../components/Logo';
 import { useFieldLabels } from '../../lib/useFieldLabels';
@@ -25,6 +25,7 @@ export default function AdminApp() {
   const [userEmail, setUserEmail] = useState('');
   const [tab, setTab] = useState<Tab>('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   // Data
   const [categories, setCategories] = useState<Category[]>([]);
@@ -93,7 +94,7 @@ export default function AdminApp() {
   const pendingEnquiries = enquiries.filter((e) => e.status !== 'Closed' && !e.archived).length;
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg-page)' }}>
+    <div className={sidebarCollapsed ? 'admin-sidebar-collapsed' : undefined} style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg-page)' }}>
       {/* Sidebar */}
       <aside className="admin-sidebar" style={{
         width: '260px',
@@ -172,9 +173,7 @@ export default function AdminApp() {
       {/* Main content */}
       <div className="admin-content" style={{ flex: 1, marginLeft: 0, display: 'flex', flexDirection: 'column', width: 'auto', minWidth: 0 }}>
         {/* Top bar */}
-        <div style={{
-          background: 'var(--bg-white)',
-          borderBottom: '1px solid var(--border)',
+        <div className="admin-topbar" style={{
           padding: '0.875rem 1.5rem',
           display: 'flex',
           alignItems: 'center',
@@ -190,17 +189,25 @@ export default function AdminApp() {
           >
             <Menu size={24} />
           </button>
+          <button
+            onClick={() => setSidebarCollapsed((current) => !current)}
+            style={{ display: 'none', background: 'none', border: 'none', cursor: 'pointer', padding: '0.25rem', color: 'var(--text-main)' }}
+            className="admin-nav-toggle"
+            aria-label={sidebarCollapsed ? 'Show navigation' : 'Hide navigation'}
+          >
+            {sidebarCollapsed ? <PanelLeftOpen size={22} /> : <PanelLeftClose size={22} />}
+          </button>
           <h2 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>
             {navItems.find((n) => n.id === tab)?.label}
           </h2>
         </div>
 
         {/* Tab content */}
-        <div style={{ flex: 1, padding: '2rem 1.5rem', maxWidth: '1100px', margin: '0 auto', width: '100%' }}>
+        <div className="admin-content-pad" style={{ flex: 1, padding: '2rem 1.5rem', maxWidth: '1100px', margin: '0 auto', width: '100%' }}>
           {tab === 'dashboard' && <DashboardTab categories={categories} products={products} enquiries={enquiries} logs={logs} onNavigate={setTab} />}
           {tab === 'categories' && <CategoriesTab categories={categories} products={products} onRefresh={refreshAll} />}
           {tab === 'brands' && <BrandsTab brands={brands} products={products} onRefresh={refreshAll} />}
-          {tab === 'inventory' && <InventoryTab categories={categories} brands={brands} products={products} settings={settings} onRefresh={refreshAll} onOpenCategories={() => setTab('categories')} onOpenBrands={() => setTab('brands')} />}
+          {tab === 'inventory' && <InventoryTab categories={categories} brands={brands} products={products} settings={settings} onRefresh={refreshAll} />}
           {tab === 'enquiries' && <EnquiriesTab enquiries={enquiries} onRefresh={refreshAll} />}
           {tab === 'settings' && <SettingsTab settings={settings} onRefresh={refreshAll} />}
           {tab === 'activity' && <ActivityTab logs={logs} />}
@@ -210,11 +217,20 @@ export default function AdminApp() {
       <style>{`
         @media (min-width: 769px) {
           aside.admin-sidebar { transform: translateX(0) !important; }
+          .admin-sidebar-collapsed aside.admin-sidebar { transform: translateX(-100%) !important; }
           .admin-menu-btn { display: none !important; }
-          .admin-content { margin-left: 260px !important; }
+          .admin-nav-toggle { display: block !important; }
+          .admin-content { margin-left: 260px !important; transition: margin-left 0.2s ease; }
+          .admin-sidebar-collapsed .admin-content { margin-left: 0 !important; }
         }
         @media (max-width: 768px) {
           .admin-content { margin-left: 0 !important; }
+          .admin-topbar { padding: 0.625rem 0.875rem !important; gap: 0.5rem !important; }
+          .admin-topbar h2 { font-size: 1rem !important; }
+          .admin-content-pad { padding: 1rem 0.875rem !important; }
+          .admin-stats-3 { grid-template-columns: 1fr !important; gap: 0.75rem !important; }
+          .admin-form-grid { grid-template-columns: 1fr !important; }
+          .admin-form-grid .form-group[style*="span 2"] { grid-column: auto !important; }
         }
       `}</style>
     </div>
@@ -650,14 +666,12 @@ function BrandsTab({ brands, products, onRefresh }: { brands: Brand[]; products:
 
 // ── Inventory Management Tab (Products + Inventory combined) ──
 
-function InventoryTab({ categories, brands, products, settings, onRefresh, onOpenCategories, onOpenBrands }: {
+function InventoryTab({ categories, brands, products, settings, onRefresh }: {
   categories: Category[];
   brands: Brand[];
   products: Product[];
   settings: Settings | null;
   onRefresh: () => Promise<void>;
-  onOpenCategories: () => void;
-  onOpenBrands: () => void;
 }) {
   const labels = useFieldLabels();
   const { show, hide } = useLoader();
@@ -669,6 +683,10 @@ function InventoryTab({ categories, brands, products, settings, onRefresh, onOpe
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
   const [showProductModal, setShowProductModal] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
+  const [quickAdd, setQuickAdd] = useState<'category' | 'brand' | null>(null);
+  const [quickName, setQuickName] = useState('');
+  const [quickDesc, setQuickDesc] = useState('');
+  const [quickImage, setQuickImage] = useState<File | null>(null);
 
   // Product form fields
   const [name, setName] = useState('');
@@ -826,6 +844,51 @@ function InventoryTab({ categories, brands, products, settings, onRefresh, onOpe
     else await logActivity('DELETE_PRODUCT', 'product', product.id);
     await onRefresh();
     hide();
+  };
+
+  const makeSlug = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/(^_|_$)/g, '');
+
+  const openQuickAdd = (kind: 'category' | 'brand') => {
+    setQuickName('');
+    setQuickDesc('');
+    setQuickImage(null);
+    setQuickAdd(kind);
+  };
+
+  const handleQuickAddSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickAdd) return;
+    const slug = makeSlug(quickName);
+    if (!slug) { alert('Please enter a valid name.'); return; }
+    show('Saving...');
+    try {
+      let imageUrl: string | null = null;
+      if (quickImage) {
+        imageUrl = await uploadImage(quickImage, quickAdd === 'category' ? 'categories' : 'brands', `${slug}.jpg`);
+      }
+      if (quickAdd === 'category') {
+        const { data: created, error } = await supabase.from('categories').insert({
+          name: quickName.trim(), slug, description: quickDesc.trim(), image_url: imageUrl, sort_order: categories.length,
+        }).select().single();
+        if (error) throw error;
+        await logActivity('CREATE_CATEGORY', 'category', created.id);
+        setFormCategoryId(created.id);
+      } else {
+        const { data: created, error } = await supabase.from('brands').insert({
+          name: quickName.trim(), slug, url: null, description: quickDesc.trim(), image_url: imageUrl, sort_order: brands.length,
+        }).select().single();
+        if (error) throw error;
+        await logActivity('CREATE_BRAND', 'brand', created.id);
+        setBrand(created.name);
+      }
+      setQuickAdd(null);
+      await onRefresh();
+    } catch (err) {
+      console.error(err);
+      alert('Error saving. A category or brand with that name may already exist.');
+    } finally {
+      hide();
+    }
   };
 
   const skuPrefixes: Record<string, string> = {
@@ -991,12 +1054,6 @@ function InventoryTab({ categories, brands, products, settings, onRefresh, onOpe
     }
   };
 
-  const getStockBadge = (status: string | null) => {
-    if (status === 'Out of Stock') return 'badge-danger';
-    if (status === 'Limited Stock') return 'badge-warning';
-    return 'badge-success';
-  };
-
   const renderProductRow = (p: Product) => {
     const imgs = p.image_urls || [];
     const cat = categories.find((c) => c.id === p.category_id);
@@ -1008,13 +1065,12 @@ function InventoryTab({ categories, brands, products, settings, onRefresh, onOpe
     const boxSft = sftPerAltUnit(p);
     return (
       <tr key={p.id} style={{ borderBottom: '1px solid var(--border)', background: isLow ? 'var(--warning-light)' : undefined }}>
-        <td style={{ padding: '0.75rem 1rem' }}><strong style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>{p.sku || '—'}</strong></td>
         <td style={{ padding: '0.75rem 1rem' }}><img src={imgs[0] || '/placeholder.png'} alt={p.name} style={{ width: '48px', height: '48px', objectFit: 'cover', borderRadius: 'var(--radius-sm)' }} onError={(e) => { (e.target as HTMLImageElement).src = '/placeholder.png'; }} /></td>
         <td style={{ padding: '0.75rem 1rem' }}>
           {p.name}
           <br /><small className="text-muted">{cat ? cat.name : '—'}{p.brand ? ` · ${p.brand}` : ''}</small>
+          {p.size && <small className="text-muted" style={{ display: 'block', fontSize: '0.7rem' }}>{p.size}{p.size_unit ? ` ${p.size_unit}` : ''}</small>}
         </td>
-        <td style={{ padding: '0.75rem 1rem' }}>{p.size || '—'}</td>
         <td style={{ padding: '0.75rem 1rem' }}>
           <input
             type="number" min="0" step="1"
@@ -1054,8 +1110,6 @@ function InventoryTab({ categories, brands, products, settings, onRefresh, onOpe
           />
           {isOnSale && disc && <small className="text-muted" style={{ display: 'block' }}>{disc}%</small>}
         </td>
-        <td style={{ padding: '0.75rem 1rem' }}><span className={`badge ${getStockBadge(p.stock_status)}`}>{p.stock_status || 'In Stock'}</span></td>
-        <td style={{ padding: '0.75rem 1rem' }}>{p.liquidate_stock ? <span className="badge badge-warning">Liquidate</span> : <span className="text-muted">—</span>}</td>
         <td style={{ padding: '0.75rem 1rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
           <button className="btn btn-outline" style={{ padding: '0.25rem 0.5rem', marginRight: '0.4rem' }} onClick={() => openEdit(p)} title={labels.label('form_edit_product')}><Pencil size={14} /></button>
           <button className="btn btn-danger" style={{ padding: '0.25rem 0.5rem' }} onClick={() => handleDeleteProduct(p)}><Trash2 size={14} /></button>
@@ -1065,16 +1119,16 @@ function InventoryTab({ categories, brands, products, settings, onRefresh, onOpe
   };
 
   const columnHeadings = [
-    labels.label('inv_sku'), labels.label('inv_image'), labels.label('inv_product'),
-    labels.label('inv_size'), labels.label('inv_price'), labels.label('inv_unit'),
-    labels.label('inv_stock'), labels.label('inv_on_sale'), 'Status', 'Liquidate',
+    labels.label('inv_image'), labels.label('inv_product'),
+    labels.label('inv_price'), labels.label('inv_unit'),
+    labels.label('inv_stock'), labels.label('inv_on_sale'),
     labels.label('inv_actions'),
   ];
 
   return (
     <div className="fade-in">
       {/* Stat cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', marginBottom: '1.5rem' }}>
+      <div className="admin-stats-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', marginBottom: '1.5rem' }}>
         <div style={{ background: 'var(--bg-white)', border: '1px solid var(--border)', borderTop: '3px solid var(--accent)', borderRadius: 'var(--radius)', padding: '1.25rem', boxShadow: 'var(--shadow-sm)' }}>
           <Package size={22} style={{ color: 'var(--accent)', marginBottom: '0.75rem' }} />
           <p className="text-muted" style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Total Products</p>
@@ -1107,8 +1161,8 @@ function InventoryTab({ categories, brands, products, settings, onRefresh, onOpe
           </select>
         </div>
         <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
-          <button className="btn btn-outline" onClick={onOpenCategories}><Plus size={16} /> {labels.label('inv_add_category')}</button>
-          <button className="btn btn-outline" onClick={onOpenBrands}><Plus size={16} /> {labels.label('inv_add_brand')}</button>
+          <button className="btn btn-outline" onClick={() => openQuickAdd('category')}><Plus size={16} /> {labels.label('inv_add_category')}</button>
+          <button className="btn btn-outline" onClick={() => openQuickAdd('brand')}><Plus size={16} /> {labels.label('inv_add_brand')}</button>
           <button className="btn btn-primary" onClick={openAdd}><Plus size={18} /> {labels.label('inv_add_product')}</button>
         </div>
       </div>
@@ -1127,7 +1181,7 @@ function InventoryTab({ categories, brands, products, settings, onRefresh, onOpe
               <span className="text-muted">{collapsed ? 'Expand' : 'Collapse'}</span>
             </button>
             {!collapsed && <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '1100px' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '880px' }}>
                 <thead><tr style={{ borderBottom: '2px solid var(--border)' }}>{columnHeadings.map((heading, index) => <th key={`${heading}-${index}`} style={{ padding: '0.75rem 1rem', textAlign: index === columnHeadings.length - 1 ? 'right' : 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>{heading}</th>)}</tr></thead>
                 <tbody>{group.products.map(renderProductRow)}</tbody>
               </table>
@@ -1135,6 +1189,43 @@ function InventoryTab({ categories, brands, products, settings, onRefresh, onOpe
           </section>
         );
       })}
+
+      {/* Quick add category/brand modal */}
+      {quickAdd && (
+        <div className="modal-overlay active" onClick={() => setQuickAdd(null)}>
+          <div className="modal" style={{ maxWidth: '440px' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>{quickAdd === 'category' ? 'Add Category' : 'Add Brand'}</h3>
+              <button className="btn-close" onClick={() => setQuickAdd(null)}><X size={20} /></button>
+            </div>
+            <form onSubmit={handleQuickAddSave}>
+              <div className="modal-body">
+                <p className="text-muted" style={{ fontSize: '0.8rem', marginTop: 0 }}>
+                  {quickAdd === 'category'
+                    ? 'Saved immediately — it will be selected in the product form below.'
+                    : 'Saved immediately — it will be set as the brand in the product form below.'}
+                </p>
+                <div className="form-group">
+                  <label>Name *</label>
+                  <input type="text" value={quickName} onChange={(e) => setQuickName(e.target.value)} required autoFocus />
+                </div>
+                <div className="form-group">
+                  <label>Description</label>
+                  <textarea value={quickDesc} onChange={(e) => setQuickDesc(e.target.value)} rows={2} />
+                </div>
+                <div className="form-group">
+                  <label>Image (optional)</label>
+                  <input type="file" accept="image/*" onChange={(e) => setQuickImage(e.target.files?.[0] || null)} />
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn btn-outline" onClick={() => setQuickAdd(null)}>Cancel</button>
+                <button type="submit" className="btn btn-primary">Save</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Product Add/Edit modal */}
       {showProductModal && (
@@ -1146,7 +1237,7 @@ function InventoryTab({ categories, brands, products, settings, onRefresh, onOpe
             </div>
             <form onSubmit={handleSaveProduct}>
               <div className="modal-body">
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                <div className="admin-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                   <div className="form-group">
                     <label>{labels.label('form_name')} *</label>
                     <input type="text" value={name} onChange={(e) => setName(e.target.value)} required />
@@ -1400,7 +1491,7 @@ function EnquiriesTab({ enquiries, onRefresh }: { enquiries: Enquiry[]; onRefres
 
   const renderTable = (rows: Enquiry[], isArchived: boolean) => (
     <div style={{ overflowX: 'auto', background: 'var(--bg-white)', border: '1px solid var(--border)', borderRadius: 'var(--radius)' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '900px' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '760px' }}>
         <thead>
           <tr style={{ borderBottom: '2px solid var(--border)', background: 'var(--bg-light)' }}>
             <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>{labels.label('enq_date')}</th>
@@ -1738,7 +1829,7 @@ function SettingsTab({ settings, onRefresh }: { settings: Settings | null; onRef
             <label>Maximum Results</label>
             <input type="number" min="1" max="50" step="1" value={visualForm.maxResults} onChange={(e) => setVisualForm({ ...visualForm, maxResults: Number(e.target.value) })} />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
+          <div className="admin-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 1rem' }}>
             <div className="form-group"><label>Color Signature Weight</label><input type="number" min="0" step="1" value={visualForm.colorWeight} onChange={(e) => setVisualForm({ ...visualForm, colorWeight: Number(e.target.value) })} /></div>
             <div className="form-group"><label>Brightness Weight</label><input type="number" min="0" step="1" value={visualForm.brightnessWeight} onChange={(e) => setVisualForm({ ...visualForm, brightnessWeight: Number(e.target.value) })} /></div>
             <div className="form-group"><label>Texture Weight</label><input type="number" min="0" step="1" value={visualForm.textureWeight} onChange={(e) => setVisualForm({ ...visualForm, textureWeight: Number(e.target.value) })} /></div>
@@ -1799,7 +1890,7 @@ const LABEL_GROUP_META: {
     title: 'Inventory Management',
     description: 'Column headings, form labels, and button texts on the Inventory Management screen.',
     keys: [
-      'inv_sku', 'inv_image', 'inv_product', 'inv_size', 'inv_price', 'inv_unit', 'inv_stock', 'inv_on_sale', 'inv_actions',
+      'inv_image', 'inv_product', 'inv_price', 'inv_unit', 'inv_stock', 'inv_on_sale', 'inv_actions',
       'form_name', 'form_category', 'form_brand', 'form_size', 'form_size_unit', 'form_finish', 'form_stock_status',
       'form_price', 'form_stock', 'form_unit', 'form_alt_unit', 'form_alt_qty', 'form_colour', 'form_thickness',
       'form_material', 'form_discount', 'form_notes', 'form_images', 'form_catalog', 'form_on_sale', 'form_liquidate',
