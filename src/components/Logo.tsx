@@ -26,13 +26,18 @@ export default function Logo({ width = 176, alt = 'Simplx World', variant = 'def
 
   const finalStyle = { ...baseStyle, ...variantStyle };
 
+  const handleError = (event: React.SyntheticEvent<HTMLImageElement>) => {
+    if (event.currentTarget.src.endsWith('/logo.svg')) return;
+    event.currentTarget.src = '/logo.svg';
+  };
+
   if (shimmer) {
     return (
       <div className="logo-shimmer" style={{ display: 'inline-block', borderRadius: 'var(--radius-sm)' }}>
-        <img src={src} alt={alt} style={finalStyle} />
+        <img src={src} alt={alt} style={finalStyle} onError={handleError} />
       </div>
     );
   }
 
-  return <img src={src} alt={alt} style={finalStyle} />;
+  return <img src={src} alt={alt} style={finalStyle} onError={handleError} />;
 }
