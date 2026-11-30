@@ -68,6 +68,7 @@ export default function ProductDetailPage() {
   const upiId = settings?.upi_id;
   const companyName = settings?.company_name || 'Merchant';
   const isPriceOnRequest = !product.price || product.price === 0;
+  const displayPrice = Math.ceil(product.price || 0);
 
   const handlePay = () => {
     if (!upiId) {
@@ -76,7 +77,7 @@ export default function ProductDetailPage() {
     }
     const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
     if (isMobile) {
-      const link = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(companyName)}&cu=INR&am=${product.price || ''}`;
+      const link = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(companyName)}&cu=INR&am=${displayPrice}`;
       window.location.href = link;
       setTimeout(() => {
         setShowUpiModal(true);
@@ -114,7 +115,7 @@ export default function ProductDetailPage() {
               <span style={{ fontSize: '1.5rem' }}>Price On Request</span>
             ) : (
               <>
-                ₹{product.price}
+                ₹{displayPrice}
                 <span style={{ fontSize: '1rem', fontWeight: 'normal', color: 'var(--text-muted)' }}> / {product.unit || 'unit'}</span>
               </>
             )}
@@ -213,7 +214,7 @@ export default function ProductDetailPage() {
               </p>
               <div style={{ display: 'inline-block', marginBottom: '0.75rem', padding: '0.75rem', background: '#fff', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}>
                 <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(`upi://pay?pa=${upiId}&pn=${companyName}&cu=INR&am=${product.price || ''}`)}`}
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(`upi://pay?pa=${upiId}&pn=${companyName}&cu=INR&am=${displayPrice}`)}`}
                   alt="UPI QR Code"
                   width={160}
                   height={160}
@@ -248,11 +249,11 @@ export default function ProductDetailPage() {
             </div>
             <div style={{ padding: '1.5rem', textAlign: 'center' }}>
               <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
-                Scan this QR code with any UPI app to pay <strong style={{ color: 'var(--text-main)' }}>₹{product.price || ''}</strong> as advance.
+                Scan this QR code with any UPI app to pay <strong style={{ color: 'var(--text-main)' }}>₹{displayPrice}</strong> as advance.
               </p>
               <div style={{ display: 'inline-block', marginBottom: '1rem', padding: '0.75rem', background: '#fff', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}>
                 <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(`upi://pay?pa=${upiId}&pn=${companyName}&cu=INR&am=${product.price || ''}`)}`}
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(`upi://pay?pa=${upiId}&pn=${companyName}&cu=INR&am=${displayPrice}`)}`}
                   alt="UPI QR Code"
                   width={180}
                   height={180}

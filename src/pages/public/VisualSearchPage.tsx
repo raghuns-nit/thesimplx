@@ -526,7 +526,7 @@ export default function VisualSearchPage() {
                                 <div style={{ fontWeight: 800, fontSize: '1.125rem', color: 'var(--primary)' }}>
                                   {p.price ? (
                                     <>
-                                      ₹{p.price}
+                                      ₹{Math.ceil(p.price)}
                                       <span style={{ fontSize: '0.875rem', fontWeight: 'normal', color: 'var(--text-muted)' }}> / {p.unit || 'unit'}</span>
                                     </>
                                   ) : (

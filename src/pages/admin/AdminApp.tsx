@@ -867,7 +867,7 @@ function ProductsTab({ categories, brands, products, settings, onRefresh }: { ca
         <td style={{ padding: '0.75rem 1rem' }}><img src={imgs[0] || '/placeholder.png'} alt={p.name} style={{ width: '48px', height: '48px', objectFit: 'cover', borderRadius: 'var(--radius-sm)' }} onError={(e) => { (e.target as HTMLImageElement).src = '/placeholder.png'; }} /></td>
         <td style={{ padding: '0.75rem 1rem' }}>{p.name}{p.brand && <><br /><small className="text-muted">{p.brand}</small></>}</td>
         <td style={{ padding: '0.75rem 1rem' }}>{cat ? cat.name : '—'}</td>
-        <td style={{ padding: '0.75rem 1rem' }}>{p.price ? <>₹{p.price} <small className="text-muted">/ {p.unit || 'unit'}</small></> : <span className="badge badge-info">Price On Request</span>}</td>
+        <td style={{ padding: '0.75rem 1rem' }}>{p.price ? <>₹{Math.ceil(p.price)} <small className="text-muted">/ {p.unit || 'unit'}</small></> : <span className="badge badge-info">Price On Request</span>}</td>
         <td style={{ padding: '0.75rem 1rem', fontWeight: 700 }}>{Number(p.stock_quantity ?? 0).toFixed(2)} <small className="text-muted">{p.unit || 'Sft'}</small></td>
         <td style={{ padding: '0.75rem 1rem' }}><span className={`badge ${getStockBadge(p.stock_status)}`}>{p.stock_status || 'In Stock'}</span></td>
         <td style={{ padding: '0.75rem 1rem' }}>{isOnSale ? <span className="badge badge-danger" style={{ background: 'var(--danger)', color: '#fff' }}>ON SALE{disc ? ` -${disc}%` : ''}</span> : <span className="text-muted">—</span>}</td>
@@ -1092,7 +1092,7 @@ function InventoryTab({ categories, products, settings, onRefresh, onOpenProduct
       .some((value) => value?.toLowerCase().includes(search));
     return categoryMatches && searchMatches;
   });
-  const totalStockValue = products.reduce((total, product) => total + (product.price || 0) * (product.stock_quantity || 0), 0);
+  const totalStockValue = products.reduce((total, product) => total + Math.ceil(product.price || 0) * (product.stock_quantity || 0), 0);
   const lowStockCount = products.filter((product) => (product.stock_quantity || 0) <= lowStockThreshold).length;
 
   const saveThreshold = async () => {
@@ -1186,7 +1186,7 @@ function InventoryTab({ categories, products, settings, onRefresh, onOpenProduct
                     <td style={{ padding: '0.75rem 1rem' }}><strong>{product.name}</strong><br /><small className="text-muted">{categories.find((category) => category.id === product.category_id)?.name || '—'}</small></td>
                     <td style={{ padding: '0.75rem 1rem' }}>{product.brand || '—'}</td>
                     <td style={{ padding: '0.75rem 1rem' }}>{product.size || '—'}</td>
-                    <td style={{ padding: '0.75rem 1rem', fontWeight: 700 }}>{product.price ? <>₹{product.price.toFixed(2)}<br /><small className="text-muted">/ {product.unit || 'Sft'}</small></> : <span className="badge badge-info">Price On Request</span>}</td>
+                    <td style={{ padding: '0.75rem 1rem', fontWeight: 700 }}>{product.price ? <>₹{Math.ceil(product.price)}<br /><small className="text-muted">/ {product.unit || 'Sft'}</small></> : <span className="badge badge-info">Price On Request</span>}</td>
                     <td style={{ padding: '0.75rem 1rem' }}><input type="number" min="0" step="0.01" value={stockInputs[product.id] ?? '0'} onChange={(e) => setStockInputs((current) => ({ ...current, [product.id]: e.target.value }))} onBlur={() => saveStock(product)} style={{ width: '92px', borderColor: isLow ? 'var(--danger)' : undefined }} /></td>
                     <td style={{ padding: '0.75rem 1rem', textAlign: 'right' }}><button className="btn btn-outline" onClick={onOpenProducts} style={{ padding: '0.4rem 0.65rem' }}>Edit Product</button></td>
                   </tr>
