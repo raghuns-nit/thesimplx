@@ -13,9 +13,13 @@
 ## Visual design & UX direction
 
 - Framework: Vite + React.
+- Site has a company logo in the header and a hero section with supporting paragraph text.
+- Tailwind-style responsive breakpoints in use (e.g., `sm` = 640px).
+- Hero supporting text hidden on phone-sized screens (`< 640px`); visible on tablets, laptops, and desktops.
+- Logo sizing was adjusted to prevent distortion; logo content itself was not removed.
 - Enquiry form includes image upload field; submission constructs a WhatsApp `wa.me` text message.
 - Admin screen displays enquiry entries with stored attachment references.
-- No design-system or styling details inferred yet.
+- No broader design-system or styling details inferred yet.
 
 ## Decisions, constraints & rationale
 
@@ -23,6 +27,8 @@
 - WhatsApp `wa.me` links support text only — cannot attach images directly.
 - Fix implemented: after upload, generate a time-limited (24h) signed URL for the image and include it in the WhatsApp message text so the merchant can tap to view it.
 - Image is persisted both to the enquiry record (admin) and surfaced to the merchant via the signed URL in the WhatsApp message.
+- Logo kept intact; only sizing rules adjusted to avoid distortion.
+- Hero supporting text conditionally hidden on mobile to reduce clutter on small screens; retained on tablet+ for context.
 
 ## Open questions & assumptions
 
