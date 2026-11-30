@@ -13,6 +13,7 @@ import {
 } from '../../lib/imageSignature';
 import type { Product, Category } from '../../types';
 import { useSettings } from '../../context/SettingsContext';
+import { useFieldLabels } from '../../lib/useFieldLabels';
 import { Upload, Search, ImageIcon, X, Loader2, Tag, Camera, CheckCircle2, AlertCircle } from 'lucide-react';
 
 interface OutletContextType {
@@ -32,6 +33,7 @@ const DEFAULT_VISUAL_SEARCH = {
 const MAX_IMAGE_SIZE_MB = 10;
 
 export default function VisualSearchPage() {
+  const labels = useFieldLabels();
   const { openWhatsApp } = useOutletContext<OutletContextType>();
   const { settings } = useSettings();
   const [products, setProducts] = useState<Product[]>([]);
@@ -530,7 +532,7 @@ export default function VisualSearchPage() {
                                       <span style={{ fontSize: '0.875rem', fontWeight: 'normal', color: 'var(--text-muted)' }}> / {p.unit || 'unit'}</span>
                                     </>
                                   ) : (
-                                    <span style={{ fontSize: '0.95rem' }}>Price On Request</span>
+                                    <span style={{ fontSize: '0.95rem' }}>{labels.label('pub_price_on_request')}</span>
                                   )}
                                 </div>
                                 <p style={{ fontSize: '0.8rem', fontWeight: 600, marginTop: 'auto', paddingTop: '0.5rem', ...stockStyle(p.stock_status) }}>

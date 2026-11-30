@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { insertEnquiry } from '../../lib/data';
 import { useLoader } from '../../context/LoaderContext';
 import { Check, Mail, Phone, User, MessageSquare } from 'lucide-react';
+import { useFieldLabels } from '../../lib/useFieldLabels';
 
 export default function ContactPage() {
+  const labels = useFieldLabels();
   const { show, hide } = useLoader();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -47,7 +49,7 @@ export default function ContactPage() {
   return (
     <div className="container section fade-in" style={{ maxWidth: '600px', margin: '0 auto' }}>
       <div style={{ textAlign: 'center', marginBottom: '3rem' }}>
-        <h1>Contact Us</h1>
+        <h1>{labels.label('pub_contact_title')}</h1>
         <p className="text-muted mt-2">Have a project in mind or need a bulk quotation? Reach out to us.</p>
       </div>
 
@@ -78,28 +80,28 @@ export default function ContactPage() {
 
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label>Full Name *</label>
+            <label>{labels.label('pub_full_name')} *</label>
             <div style={{ position: 'relative' }}>
               <User size={16} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-light)', pointerEvents: 'none' }} />
               <input type="text" value={name} onChange={(e) => setName(e.target.value)} required style={ inputWithIcon(null) } placeholder="Your name" />
             </div>
           </div>
           <div className="form-group">
-            <label>Email Address</label>
+            <label>{labels.label('pub_email')}</label>
             <div style={{ position: 'relative' }}>
               <Mail size={16} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-light)', pointerEvents: 'none' }} />
               <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} style={ inputWithIcon(null) } placeholder="you@example.com" />
             </div>
           </div>
           <div className="form-group">
-            <label>Phone Number *</label>
+            <label>{labels.label('pub_phone')} *</label>
             <div style={{ position: 'relative' }}>
               <Phone size={16} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-light)', pointerEvents: 'none' }} />
               <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required style={ inputWithIcon(null) } placeholder="+91 98765 43210" />
             </div>
           </div>
           <div className="form-group">
-            <label>Message / Requirements *</label>
+            <label>{labels.label('pub_message')} *</label>
             <div style={{ position: 'relative' }}>
               <MessageSquare size={16} style={{ position: 'absolute', left: '0.75rem', top: '0.75rem', color: 'var(--text-light)', pointerEvents: 'none' }} />
               <textarea value={message} onChange={(e) => setMessage(e.target.value)} required style={{ ...inputWithIcon(null), paddingTop: '0.625rem' }} placeholder="Tell us about your project requirements..." />

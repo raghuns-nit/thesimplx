@@ -6,12 +6,14 @@ import type { Product, Category } from '../../types';
 import { ArrowLeft, Check, X, ExternalLink } from 'lucide-react';
 import { useContrastBg } from '../../lib/imageBackground';
 import CatalogThumbnail from '../../components/CatalogThumbnail';
+import { useFieldLabels } from '../../lib/useFieldLabels';
 
 interface OutletContextType {
   openWhatsApp: (product?: Product | null) => void;
 }
 
 export default function ProductDetailPage() {
+  const labels = useFieldLabels();
   const { id } = useParams();
   const { settings } = useSettings();
   const { openWhatsApp } = useOutletContext<OutletContextType>();
@@ -39,7 +41,7 @@ export default function ProductDetailPage() {
     return (
       <div className="container section text-center">
         <p className="text-muted">Product not found.</p>
-        <Link to="/products" className="btn btn-primary mt-4">Back to Products</Link>
+        <Link to="/products" className="btn btn-primary mt-4">{labels.label('pub_back_to_products')}</Link>
       </div>
     );
   }
@@ -93,7 +95,7 @@ export default function ProductDetailPage() {
         onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--accent)'; }}
         onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--text-muted)'; }}
       >
-        <ArrowLeft size={16} /> Back to Products
+        <ArrowLeft size={16} /> {labels.label('pub_back_to_products')}
       </Link>
 
       <div className="product-detail-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2.5rem' }}>
@@ -112,7 +114,7 @@ export default function ProductDetailPage() {
 
           <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--primary)', marginBottom: '1.5rem', fontFamily: "'Sora', sans-serif" }}>
             {isPriceOnRequest ? (
-              <span style={{ fontSize: '1.5rem' }}>Price On Request</span>
+              <span style={{ fontSize: '1.5rem' }}>{labels.label('pub_price_on_request')}</span>
             ) : (
               <>
                 ₹{displayPrice}
@@ -129,11 +131,11 @@ export default function ProductDetailPage() {
 
           <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '2rem' }}>
             <button className="btn btn-whatsapp" style={{ flex: 1, padding: '0.75rem' }} onClick={() => openWhatsApp(product)}>
-              Get Quote
+              {labels.label('pub_get_quote')}
             </button>
             {upiId && !isPriceOnRequest && (
               <button className="btn btn-accent" style={{ flex: 1, padding: '0.75rem' }} onClick={handlePay}>
-                Pay Advance
+                {labels.label('pub_pay_advance')}
               </button>
             )}
           </div>
@@ -146,7 +148,7 @@ export default function ProductDetailPage() {
             padding: '1.5rem',
             boxShadow: 'var(--shadow-card)',
           }}>
-            <h3 style={{ marginBottom: '1rem' }}>Specifications</h3>
+            <h3 style={{ marginBottom: '1rem' }}>{labels.label('pub_specifications')}</h3>
             {specEntries.map((s, i) => {
               if (s.catalog) {
                 if (!s.value) return null;
@@ -168,7 +170,7 @@ export default function ProductDetailPage() {
                     >
                       <CatalogThumbnail url={s.value} width={40} />
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-                        Open Catalog <ExternalLink size={13} />
+                        {labels.label('pub_open_catalog')} <ExternalLink size={13} />
                       </span>
                     </a>
                   </div>
@@ -193,7 +195,7 @@ export default function ProductDetailPage() {
 
           {product.notes?.trim() && (
             <div style={{ marginTop: '1.5rem', background: 'var(--bg-white)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '1.5rem', boxShadow: 'var(--shadow-card)' }}>
-              <h3 style={{ marginBottom: '0.75rem' }}>Notes</h3>
+              <h3 style={{ marginBottom: '0.75rem' }}>{labels.label('pub_notes')}</h3>
               <p style={{ margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>{product.notes.trim()}</p>
             </div>
           )}

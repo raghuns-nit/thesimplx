@@ -26,9 +26,12 @@ export interface Product {
   brand: string | null;
   category_id: string;
   size: string | null;
+  size_unit: string | null;
   finish: string | null;
   price: number | null;
   unit: string | null;
+  alt_unit: string | null;
+  alt_qty: number | null;
   stock_quantity: number;
   liquidate_stock: boolean;
   stock_status: string | null;
@@ -69,6 +72,8 @@ export interface Settings {
   about_profiles: AboutProfile[] | null;
   logo_url: string | null;
   product_colour_options: string[] | null;
+  field_labels: Record<string, string> | null;
+  field_options: Record<string, string[]> | null;
   updated_at: string | null;
 }
 

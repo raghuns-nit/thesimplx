@@ -4,12 +4,14 @@ import { loadProducts, loadCategories } from '../../lib/data';
 import type { Product, Category } from '../../types';
 import { SlidersHorizontal, Search } from 'lucide-react';
 import ContrastImage from '../../components/ContrastImage';
+import { useFieldLabels } from '../../lib/useFieldLabels';
 
 interface OutletContextType {
   openWhatsApp: (product?: Product | null) => void;
 }
 
 export default function ProductsPage() {
+  const labels = useFieldLabels();
   const [searchParams] = useSearchParams();
   const categoryFilter = searchParams.get('category');
   const { openWhatsApp } = useOutletContext<OutletContextType>();
@@ -91,7 +93,7 @@ export default function ProductsPage() {
         <label>Search</label>
         <div style={{ position: 'relative' }}>
           <Search size={16} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-light)', pointerEvents: 'none' }} />
-          <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search products..." style={{ paddingLeft: '2.5rem' }} />
+          <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={labels.label('pub_search_products')} style={{ paddingLeft: '2.5rem' }} />
         </div>
       </div>
       <div className="form-group">
@@ -125,9 +127,7 @@ export default function ProductsPage() {
         <label>Stock Status</label>
         <select value={filterStock} onChange={(e) => setFilterStock(e.target.value)}>
           <option value="">All</option>
-          <option value="In Stock">In Stock</option>
-          <option value="Limited Stock">Limited Stock</option>
-          <option value="Out of Stock">Out of Stock</option>
+          {labels.option('stock_statuses').map((option) => <option key={option} value={option}>{option}</option>)}
         </select>
       </div>
       <button className="btn btn-outline btn-block" onClick={clearFilters}>Clear Filters</button>
@@ -137,7 +137,7 @@ export default function ProductsPage() {
   return (
     <div className="container section fade-in">
       <div style={{ marginBottom: '1.5rem' }}>
-        <h1>All Products</h1>
+        <h1>{labels.label('pub_all_products')}</h1>
         <p className="text-muted mt-2">{filtered.length} Product{filtered.length === 1 ? '' : 's'} Found</p>
       </div>
 
@@ -241,7 +241,7 @@ export default function ProductsPage() {
                               <span style={{ fontSize: '0.875rem', fontWeight: 'normal', color: 'var(--text-muted)' }}> / {p.unit || 'unit'}</span>
                             </>
                           ) : (
-                            <span style={{ fontSize: '0.95rem' }}>Price On Request</span>
+                            <span style={{ fontSize: '0.95rem' }}>{labels.label('pub_price_on_request')}</span>
                           )}
                           {onSale && p.price && (
                             <span style={{ color: 'var(--danger)', fontSize: '0.8rem', fontWeight: 700, marginLeft: '0.5rem' }}>
@@ -256,10 +256,10 @@ export default function ProductsPage() {
                     </Link>
                     <div style={{ padding: '0 1rem 1rem', display: 'flex', gap: '0.5rem' }}>
                       <button className="btn btn-whatsapp" style={{ flex: 1, padding: '0.5rem' }} onClick={() => openWhatsApp(p)}>
-                        Quote
+                        {labels.label('pub_get_quote')}
                       </button>
                       <Link to={`/product/${p.id}`} className="btn btn-primary" style={{ flex: 1, padding: '0.5rem' }}>
-                        Details
+                        {labels.label('pub_details')}
                       </Link>
                     </div>
                   </div>
@@ -269,7 +269,7 @@ export default function ProductsPage() {
             {visibleCount < filtered.length && (
               <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.5rem' }}>
                 <button className="btn btn-outline" onClick={() => setVisibleCount((count) => count + 12)}>
-                  Load more products
+                  {labels.label('pub_load_more')}
                 </button>
               </div>
             )}

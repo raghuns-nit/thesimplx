@@ -4,12 +4,14 @@ import { loadBrandBySlug, loadProductsByBrandName } from '../../lib/data';
 import type { Brand, Product } from '../../types';
 import { Search, ArrowLeft } from 'lucide-react';
 import ContrastImage from '../../components/ContrastImage';
+import { useFieldLabels } from '../../lib/useFieldLabels';
 
 interface OutletContextType {
   openWhatsApp: (product?: Product | null) => void;
 }
 
 export default function BrandProductsPage() {
+  const labels = useFieldLabels();
   const { slug = '' } = useParams<{ slug: string }>();
   const { openWhatsApp } = useOutletContext<OutletContextType>();
 
@@ -117,8 +119,7 @@ export default function BrandProductsPage() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder={`Search within ${brand.name}...`}
-            style={{ paddingLeft: '2.5rem' }}
+            placeholder={`Search within ${brand.name}...`}            style={{ paddingLeft: '2.5rem' }}
           />
         </div>
       </div>
@@ -185,7 +186,7 @@ export default function BrandProductsPage() {
                             <span style={{ fontSize: '0.875rem', fontWeight: 'normal', color: 'var(--text-muted)' }}> / {p.unit || 'unit'}</span>
                           </>
                         ) : (
-                          <span style={{ fontSize: '0.95rem' }}>Price On Request</span>
+                          <span style={{ fontSize: '0.95rem' }}>{labels.label('pub_price_on_request')}</span>
                         )}
                         {onSale && p.price && (
                           <span style={{ color: 'var(--danger)', fontSize: '0.8rem', fontWeight: 700, marginLeft: '0.5rem' }}>
@@ -200,10 +201,10 @@ export default function BrandProductsPage() {
                   </Link>
                   <div style={{ padding: '0 1rem 1rem', display: 'flex', gap: '0.5rem' }}>
                     <button className="btn btn-whatsapp" style={{ flex: 1, padding: '0.5rem' }} onClick={() => openWhatsApp(p)}>
-                      Quote
+                      {labels.label('pub_get_quote')}
                     </button>
                     <Link to={`/product/${p.id}`} className="btn btn-primary" style={{ flex: 1, padding: '0.5rem' }}>
-                      Details
+                      {labels.label('pub_details')}
                     </Link>
                   </div>
                 </div>
@@ -213,7 +214,7 @@ export default function BrandProductsPage() {
           {visibleCount < filtered.length && (
             <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.5rem' }}>
               <button className="btn btn-outline" onClick={() => setVisibleCount((count) => count + 12)}>
-                Load more products
+                {labels.label('pub_load_more')}
               </button>
             </div>
           )}

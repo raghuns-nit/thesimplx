@@ -10,8 +10,10 @@ import {
   Archive, RotateCcw, Tag,
 } from 'lucide-react';
 import Logo from '../../components/Logo';
+import { useFieldLabels } from '../../lib/useFieldLabels';
+import { parseSizeToSft, sftPerAltUnit, stockValueFor, DEFAULT_LABELS, DEFAULT_OPTIONS, type FieldLabelKey, type FieldOptionKey } from '../../lib/fieldLabels';
 
-type Tab = 'dashboard' | 'categories' | 'brands' | 'products' | 'inventory' | 'enquiries' | 'settings' | 'activity';
+type Tab = 'dashboard' | 'categories' | 'brands' | 'inventory' | 'enquiries' | 'settings' | 'activity';
 type ProfileDraft = AboutProfile & { file: File | null };
 
 const defaultColourOptions = ['Black', 'Blue', 'Red', 'Yellow', 'Green', 'White', 'Cream'];
@@ -82,7 +84,6 @@ export default function AdminApp() {
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'categories', label: 'Categories', icon: FolderTree },
     { id: 'brands', label: 'Brands', icon: Tag },
-    { id: 'products', label: 'Products', icon: Package },
     { id: 'inventory', label: 'Inventory Management', icon: ClipboardList },
     { id: 'enquiries', label: 'Enquiries', icon: Mail },
     { id: 'settings', label: 'Settings', icon: SettingsIcon },
@@ -199,8 +200,7 @@ export default function AdminApp() {
           {tab === 'dashboard' && <DashboardTab categories={categories} products={products} enquiries={enquiries} logs={logs} onNavigate={setTab} />}
           {tab === 'categories' && <CategoriesTab categories={categories} products={products} onRefresh={refreshAll} />}
           {tab === 'brands' && <BrandsTab brands={brands} products={products} onRefresh={refreshAll} />}
-          {tab === 'products' && <ProductsTab categories={categories} brands={brands} products={products} settings={settings} onRefresh={refreshAll} />}
-          {tab === 'inventory' && <InventoryTab categories={categories} products={products} settings={settings} onRefresh={refreshAll} onOpenProducts={() => setTab('products')} />} 
+          {tab === 'inventory' && <InventoryTab categories={categories} brands={brands} products={products} settings={settings} onRefresh={refreshAll} onOpenCategories={() => setTab('categories')} onOpenBrands={() => setTab('brands')} />}
           {tab === 'enquiries' && <EnquiriesTab enquiries={enquiries} onRefresh={refreshAll} />}
           {tab === 'settings' && <SettingsTab settings={settings} onRefresh={refreshAll} />}
           {tab === 'activity' && <ActivityTab logs={logs} />}
@@ -233,7 +233,7 @@ function DashboardTab({ categories, products, enquiries, logs, onNavigate }: {
   const pending = enquiries.filter((e) => e.status !== 'Closed').length;
   const stats = [
     { label: 'Categories', value: categories.length, color: 'var(--primary)', icon: FolderTree, tab: 'categories' as Tab },
-    { label: 'Products', value: products.length, color: 'var(--accent)', icon: Package, tab: 'products' as Tab },
+    { label: 'Products', value: products.length, color: 'var(--accent)', icon: ClipboardList, tab: 'inventory' as Tab },
     { label: 'Pending Enquiries', value: pending, color: 'var(--warning)', icon: Mail, tab: 'enquiries' as Tab },
     { label: 'Activity Logs', value: logs.length, color: 'var(--success)', icon: History, tab: 'activity' as Tab },
   ];
@@ -648,21 +648,34 @@ function BrandsTab({ brands, products, onRefresh }: { brands: Brand[]; products:
   );
 }
 
-// ── Products Tab ───────────────────────────────────────────
+// ── Inventory Management Tab (Products + Inventory combined) ──
 
-function ProductsTab({ categories, brands, products, settings, onRefresh }: { categories: Category[]; brands: Brand[]; products: Product[]; settings: Settings | null; onRefresh: () => Promise<void> }) {
-  const colourOptions = settings?.product_colour_options?.filter((value) => value.trim()) || defaultColourOptions;
-  const [showModal, setShowModal] = useState(false);
-  const [editing, setEditing] = useState<Product | null>(null);
+function InventoryTab({ categories, brands, products, settings, onRefresh, onOpenCategories, onOpenBrands }: {
+  categories: Category[];
+  brands: Brand[];
+  products: Product[];
+  settings: Settings | null;
+  onRefresh: () => Promise<void>;
+  onOpenCategories: () => void;
+  onOpenBrands: () => void;
+}) {
+  const labels = useFieldLabels();
   const { show, hide } = useLoader();
-
-  // Form fields
-  const [name, setName] = useState('');
+  const [query, setQuery] = useState('');
   const [categoryId, setCategoryId] = useState('');
-  const [brand, setBrand] = useState('');
-  const [search, setSearch] = useState('');
+  const [threshold, setThreshold] = useState(String(settings?.low_stock_threshold ?? 10));
+  const [stockInputs, setStockInputs] = useState<Record<string, string>>({});
+  const [priceInputs, setPriceInputs] = useState<Record<string, string>>({});
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
+  const [showProductModal, setShowProductModal] = useState(false);
+  const [editing, setEditing] = useState<Product | null>(null);
+
+  // Product form fields
+  const [name, setName] = useState('');
+  const [formCategoryId, setFormCategoryId] = useState('');
+  const [brand, setBrand] = useState('');
   const [size, setSize] = useState('');
+  const [sizeUnit, setSizeUnit] = useState('mm');
   const [finish, setFinish] = useState('');
   const [color, setColor] = useState('');
   const [thickness, setThickness] = useState('');
@@ -671,6 +684,8 @@ function ProductsTab({ categories, brands, products, settings, onRefresh }: { ca
   const [stockQuantity, setStockQuantity] = useState('0');
   const [price, setPrice] = useState('');
   const [unit, setUnit] = useState('Sft');
+  const [altUnit, setAltUnit] = useState('');
+  const [altQty, setAltQty] = useState('');
   const [liquidateStock, setLiquidateStock] = useState(false);
   const [onSale, setOnSale] = useState(false);
   const [discount, setDiscount] = useState('');
@@ -679,6 +694,139 @@ function ProductsTab({ categories, brands, products, settings, onRefresh }: { ca
   const [removedImageUrls, setRemovedImageUrls] = useState<string[]>([]);
   const [catalogFile, setCatalogFile] = useState<File | null>(null);
   const [removeCatalog, setRemoveCatalog] = useState(false);
+
+  const colourOptions = settings?.product_colour_options?.filter((value) => value.trim()) || defaultColourOptions;
+  const unitOptions = labels.option('units');
+  const sizeUnitOptions = labels.option('size_units');
+  const altUnitOptions = labels.option('alt_units');
+  const stockStatusOptions = labels.option('stock_statuses');
+
+  useEffect(() => {
+    setThreshold(String(settings?.low_stock_threshold ?? 10));
+  }, [settings?.low_stock_threshold]);
+
+  useEffect(() => {
+    setStockInputs(Object.fromEntries(products.map((product) => [product.id, String(product.stock_quantity ?? 0)])));
+    setPriceInputs(Object.fromEntries(products.map((product) => [product.id, product.price == null ? '' : String(product.price)])));
+  }, [products]);
+
+  const numericThreshold = Number.parseFloat(threshold);
+  const lowStockThreshold = Number.isFinite(numericThreshold) && numericThreshold >= 0 ? numericThreshold : 10;
+  const searchTerm = query.trim().toLowerCase();
+  const filteredProducts = products.filter((product) => {
+    const categoryMatches = !categoryId || product.category_id === categoryId;
+    const searchMatches = !searchTerm || [product.name, product.brand, product.size, product.sku]
+      .some((value) => value?.toLowerCase().includes(searchTerm));
+    return categoryMatches && searchMatches;
+  });
+  const productGroups = [
+    ...categories.map((category) => ({ id: category.id, name: category.name, products: filteredProducts.filter((product) => product.category_id === category.id) })).filter((group) => group.products.length > 0),
+    { id: 'uncategorized', name: 'Uncategorized', products: filteredProducts.filter((product) => !categories.some((category) => category.id === product.category_id)) },
+  ].filter((group) => group.products.length > 0);
+  const totalStockValue = products.reduce((total, product) => total + stockValueFor(product), 0);
+  const lowStockCount = products.filter((product) => (product.stock_quantity || 0) <= lowStockThreshold).length;
+
+  const saveThreshold = async () => {
+    const value = Number.parseFloat(threshold);
+    if (!Number.isFinite(value) || value < 0) {
+      setThreshold(String(settings?.low_stock_threshold ?? 10));
+      return;
+    }
+    const rounded = Number(value.toFixed(2));
+    setThreshold(String(rounded));
+    if (rounded === (settings?.low_stock_threshold ?? 10)) return;
+    show('Saving threshold...');
+    await saveSettings({ low_stock_threshold: rounded });
+    await onRefresh();
+    hide();
+  };
+
+  const saveStock = async (product: Product) => {
+    const value = Number.parseFloat(stockInputs[product.id] ?? '');
+    if (!Number.isFinite(value) || value < 0) {
+      setStockInputs((current) => ({ ...current, [product.id]: String(product.stock_quantity ?? 0) }));
+      return;
+    }
+    const rounded = Number(value.toFixed(2));
+    if (rounded === Number(product.stock_quantity ?? 0)) {
+      setStockInputs((current) => ({ ...current, [product.id]: rounded.toFixed(2) }));
+      return;
+    }
+    show('Saving stock...');
+    const { error } = await supabase.from('products').update({ stock_quantity: rounded }).eq('id', product.id);
+    if (error) {
+      alert('Could not update stock.');
+      setStockInputs((current) => ({ ...current, [product.id]: String(product.stock_quantity ?? 0) }));
+    } else {
+      await logActivity('UPDATE_STOCK', 'product', product.id);
+      await onRefresh();
+    }
+    hide();
+  };
+
+  const savePrice = async (product: Product) => {
+    const raw = (priceInputs[product.id] ?? '').trim();
+    if (raw === '') {
+      setPriceInputs((current) => ({ ...current, [product.id]: product.price == null ? '' : String(product.price) }));
+      return;
+    }
+    const value = Number.parseFloat(raw);
+    if (!Number.isFinite(value) || value < 0) {
+      setPriceInputs((current) => ({ ...current, [product.id]: product.price == null ? '' : String(product.price) }));
+      return;
+    }
+    const rounded = Math.ceil(value);
+    if (rounded === Math.ceil(product.price ?? 0)) {
+      setPriceInputs((current) => ({ ...current, [product.id]: String(rounded) }));
+      return;
+    }
+    show('Saving price...');
+    const { error } = await supabase.from('products').update({ price: rounded }).eq('id', product.id);
+    if (error) {
+      alert('Could not update price.');
+      setPriceInputs((current) => ({ ...current, [product.id]: product.price == null ? '' : String(product.price) }));
+    } else {
+      await logActivity('UPDATE_PRODUCT', 'product', product.id);
+      await onRefresh();
+    }
+    hide();
+  };
+
+  const saveUnit = async (product: Product, newUnit: string) => {
+    if (!newUnit || newUnit === (product.unit || 'Sft')) return;
+    show('Saving unit...');
+    const { error } = await supabase.from('products').update({ unit: newUnit }).eq('id', product.id);
+    if (error) {
+      alert('Could not update unit.');
+    } else {
+      await logActivity('UPDATE_PRODUCT', 'product', product.id);
+      await onRefresh();
+    }
+    hide();
+  };
+
+  const saveOnSale = async (product: Product, checked: boolean) => {
+    show('Updating...');
+    const specs = { ...((product.specifications as Record<string, unknown>) || {}), onSale: checked };
+    const { error } = await supabase.from('products').update({ specifications: specs }).eq('id', product.id);
+    if (error) {
+      alert('Could not update On Sale.');
+    } else {
+      await logActivity('UPDATE_PRODUCT', 'product', product.id);
+      await onRefresh();
+    }
+    hide();
+  };
+
+  const handleDeleteProduct = async (product: Product) => {
+    if (!confirm(`Delete "${product.name}"?\n\nThis will permanently remove the product.`)) return;
+    show('Deleting...');
+    const { error } = await supabase.from('products').delete().eq('id', product.id);
+    if (error) { alert('Error deleting product.'); }
+    else await logActivity('DELETE_PRODUCT', 'product', product.id);
+    await onRefresh();
+    hide();
+  };
 
   const skuPrefixes: Record<string, string> = {
     floor_tiles: 'FT', wall_tiles: 'WT', vitrified_tiles: 'VF',
@@ -689,21 +837,23 @@ function ProductsTab({ categories, brands, products, settings, onRefresh }: { ca
 
   const openAdd = () => {
     setEditing(null);
-    setName(''); setCategoryId(''); setBrand(''); setSize(''); setFinish('');
+    setName(''); setFormCategoryId(''); setBrand(''); setSize(''); setSizeUnit('mm'); setFinish('');
     setColor(''); setThickness(''); setMaterial('');
-    setStockStatus('In Stock'); setStockQuantity('0'); setPrice(''); setUnit('Sft');
+    setStockStatus(stockStatusOptions[0] || 'In Stock'); setStockQuantity('0'); setPrice(''); setUnit(unitOptions[0] || 'Sft');
+    setAltUnit(''); setAltQty('');
     setLiquidateStock(false); setOnSale(false); setDiscount(''); setNotes(''); setImages(null);
     setRemovedImageUrls([]);
     setCatalogFile(null);
     setRemoveCatalog(false);
-    setShowModal(true);
+    setShowProductModal(true);
   };
 
   const openEdit = (p: Product) => {
     setEditing(p);
-    setName(p.name || ''); setCategoryId(p.category_id || ''); setBrand(p.brand || '');
-    setSize(p.size || ''); setFinish(p.finish || '');
+    setName(p.name || ''); setFormCategoryId(p.category_id || ''); setBrand(p.brand || '');
+    setSize(p.size || ''); setSizeUnit(p.size_unit || 'mm'); setFinish(p.finish || '');
     setStockStatus(p.stock_status || 'In Stock'); setStockQuantity(String(p.stock_quantity ?? 0)); setPrice(String(p.price || '')); setUnit(p.unit || 'Sft');
+    setAltUnit(p.alt_unit || ''); setAltQty(p.alt_qty == null ? '' : String(p.alt_qty));
     setLiquidateStock(Boolean(p.liquidate_stock)); setImages(null);
     setRemovedImageUrls([]);
     setCatalogFile(null);
@@ -715,17 +865,23 @@ function ProductsTab({ categories, brands, products, settings, onRefresh }: { ca
     setOnSale(specs?.onSale === true || specs?.onSale === 'true');
     setDiscount((specs?.discount as string) || '');
     setNotes(p.notes || '');
-    setShowModal(true);
+    setShowProductModal(true);
   };
 
   const toggleRemoveImage = (url: string) => {
     setRemovedImageUrls((prev) => prev.includes(url) ? prev.filter((u) => u !== url) : [...prev, url]);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
+  const parsedSize = parseSizeToSft(size, sizeUnit);
+  const altQtyNum = Number.parseFloat(altQty);
+  const boxAreaSft = parsedSize.areaSft && Number.isFinite(altQtyNum) && altQtyNum > 0
+    ? parsedSize.areaSft * altQtyNum
+    : null;
+
+  const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!categoryId) { alert('Please select a category.'); return; }
-    const parsedStockQuantity = Number.parseFloat(stockQuantity);
+    if (!formCategoryId) { alert('Please select a category.'); return; }
+    const parsedStockQuantity = stockQuantity.trim() === '' ? 0 : Number.parseFloat(stockQuantity);
     if (!Number.isFinite(parsedStockQuantity) || parsedStockQuantity < 0) {
       alert('Enter a valid stock quantity of 0 or more.');
       return;
@@ -746,21 +902,24 @@ function ProductsTab({ categories, brands, products, settings, onRefresh }: { ca
       if (discount.trim()) specs.discount = discount.trim();
 
       const fields = {
-        category_id: categoryId,
+        category_id: formCategoryId,
         name: name.trim(),
         brand: brand.trim(),
         size: size.trim(),
+        size_unit: sizeUnit,
         finish: finish.trim(),
         stock_status: stockStatus,
         stock_quantity: Number(parsedStockQuantity.toFixed(2)),
         liquidate_stock: liquidateStock,
-        price: Number.isFinite(parseFloat(price)) ? parseFloat(price) : null,
+        price: Number.isFinite(parseFloat(price)) ? Math.ceil(parseFloat(price)) : null,
         unit,
+        alt_unit: altUnit || null,
+        alt_qty: altUnit && Number.isFinite(altQtyNum) && altQtyNum > 0 ? altQtyNum : null,
         specifications: specs,
         notes: notes.trim() || null,
       };
 
-      const cat = categories.find((c) => c.id === categoryId);
+      const cat = categories.find((c) => c.id === formCategoryId);
       const folder = cat ? cat.slug : 'misc';
 
       // PDF catalog upload (shared by insert + update)
@@ -822,7 +981,7 @@ function ProductsTab({ categories, brands, products, settings, onRefresh }: { ca
         await logActivity('CREATE_PRODUCT', 'product', newProduct.id);
       }
 
-      setShowModal(false);
+      setShowProductModal(false);
       await onRefresh();
     } catch (err) {
       console.error(err);
@@ -832,28 +991,11 @@ function ProductsTab({ categories, brands, products, settings, onRefresh }: { ca
     }
   };
 
-  const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`Delete "${name}"?\n\nThis will permanently remove the product.`)) return;
-    show('Deleting...');
-    const { error } = await supabase.from('products').delete().eq('id', id);
-    if (error) { alert('Error deleting product.'); }
-    else await logActivity('DELETE_PRODUCT', 'product', id);
-    await onRefresh();
-  };
-
   const getStockBadge = (status: string | null) => {
     if (status === 'Out of Stock') return 'badge-danger';
     if (status === 'Limited Stock') return 'badge-warning';
     return 'badge-success';
   };
-
-  const searchTerm = search.trim().toLowerCase();
-  const filteredProducts = products.filter((product) => !searchTerm || [product.name, product.brand, product.size, product.sku]
-    .some((value) => value?.toLowerCase().includes(searchTerm)));
-  const productGroups = [
-    ...categories.map((category) => ({ id: category.id, name: category.name, products: filteredProducts.filter((product) => product.category_id === category.id) })).filter((group) => group.products.length > 0),
-    { id: 'uncategorized', name: 'Uncategorized', products: filteredProducts.filter((product) => !categories.some((category) => category.id === product.category_id)) },
-  ].filter((group) => group.products.length > 0);
 
   const renderProductRow = (p: Product) => {
     const imgs = p.image_urls || [];
@@ -861,280 +1003,77 @@ function ProductsTab({ categories, brands, products, settings, onRefresh }: { ca
     const specs = p.specifications as Record<string, unknown> | null;
     const isOnSale = specs?.onSale === true || specs?.onSale === 'true';
     const disc = (specs?.discount as string) || '';
+    const quantity = p.stock_quantity || 0;
+    const isLow = quantity <= lowStockThreshold;
+    const boxSft = sftPerAltUnit(p);
     return (
-      <tr key={p.id} style={{ borderBottom: '1px solid var(--border)' }}>
+      <tr key={p.id} style={{ borderBottom: '1px solid var(--border)', background: isLow ? 'var(--warning-light)' : undefined }}>
         <td style={{ padding: '0.75rem 1rem' }}><strong style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>{p.sku || '—'}</strong></td>
         <td style={{ padding: '0.75rem 1rem' }}><img src={imgs[0] || '/placeholder.png'} alt={p.name} style={{ width: '48px', height: '48px', objectFit: 'cover', borderRadius: 'var(--radius-sm)' }} onError={(e) => { (e.target as HTMLImageElement).src = '/placeholder.png'; }} /></td>
-        <td style={{ padding: '0.75rem 1rem' }}>{p.name}{p.brand && <><br /><small className="text-muted">{p.brand}</small></>}</td>
-        <td style={{ padding: '0.75rem 1rem' }}>{cat ? cat.name : '—'}</td>
-        <td style={{ padding: '0.75rem 1rem' }}>{p.price ? <>₹{Math.ceil(p.price)} <small className="text-muted">/ {p.unit || 'unit'}</small></> : <span className="badge badge-info">Price On Request</span>}</td>
-        <td style={{ padding: '0.75rem 1rem', fontWeight: 700 }}>{Number(p.stock_quantity ?? 0).toFixed(2)} <small className="text-muted">{p.unit || 'Sft'}</small></td>
+        <td style={{ padding: '0.75rem 1rem' }}>
+          {p.name}
+          <br /><small className="text-muted">{cat ? cat.name : '—'}{p.brand ? ` · ${p.brand}` : ''}</small>
+        </td>
+        <td style={{ padding: '0.75rem 1rem' }}>{p.size || '—'}</td>
+        <td style={{ padding: '0.75rem 1rem' }}>
+          <input
+            type="number" min="0" step="1"
+            value={priceInputs[p.id] ?? ''}
+            onChange={(e) => setPriceInputs((current) => ({ ...current, [p.id]: e.target.value }))}
+            onBlur={() => savePrice(p)}
+            style={{ width: '96px', padding: '0.3rem 0.45rem' }}
+          />
+          {p.price ? <small className="text-muted" style={{ display: 'block' }}>per {p.unit || 'Sft'}</small> : <small className="text-muted" style={{ display: 'block' }}>{labels.label('pub_price_on_request')}</small>}
+        </td>
+        <td style={{ padding: '0.75rem 1rem' }}>
+          <select
+            value={p.unit || unitOptions[0] || 'Sft'}
+            onChange={(e) => saveUnit(p, e.target.value)}
+            style={{ width: 'auto', padding: '0.3rem 0.45rem' }}
+          >
+            {unitOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+          </select>
+          {boxSft && <small className="text-muted" style={{ display: 'block' }}>≈ {Math.round(boxSft)} sft / {p.alt_unit}</small>}
+        </td>
+        <td style={{ padding: '0.75rem 1rem' }}>
+          <input
+            type="number" min="0" step="0.01"
+            value={stockInputs[p.id] ?? '0'}
+            onChange={(e) => setStockInputs((current) => ({ ...current, [p.id]: e.target.value }))}
+            onBlur={() => saveStock(p)}
+            style={{ width: '92px', borderColor: isLow ? 'var(--danger)' : undefined }}
+          />
+        </td>
+        <td style={{ padding: '0.75rem 1rem' }}>
+          <input
+            type="checkbox"
+            checked={isOnSale}
+            onChange={(e) => saveOnSale(p, e.target.checked)}
+            style={{ width: '18px', height: '18px', cursor: 'pointer' }}
+            aria-label="On Sale"
+          />
+          {isOnSale && disc && <small className="text-muted" style={{ display: 'block' }}>{disc}%</small>}
+        </td>
         <td style={{ padding: '0.75rem 1rem' }}><span className={`badge ${getStockBadge(p.stock_status)}`}>{p.stock_status || 'In Stock'}</span></td>
-        <td style={{ padding: '0.75rem 1rem' }}>{isOnSale ? <span className="badge badge-danger" style={{ background: 'var(--danger)', color: '#fff' }}>ON SALE{disc ? ` -${disc}%` : ''}</span> : <span className="text-muted">—</span>}</td>
         <td style={{ padding: '0.75rem 1rem' }}>{p.liquidate_stock ? <span className="badge badge-warning">Liquidate</span> : <span className="text-muted">—</span>}</td>
-        <td style={{ padding: '0.75rem 1rem', textAlign: 'right' }}><button className="btn btn-outline" style={{ padding: '0.25rem 0.5rem', marginRight: '0.5rem' }} onClick={() => openEdit(p)}><Pencil size={14} /></button><button className="btn btn-danger" style={{ padding: '0.25rem 0.5rem' }} onClick={() => handleDelete(p.id, p.name)}><Trash2 size={14} /></button></td>
+        <td style={{ padding: '0.75rem 1rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
+          <button className="btn btn-outline" style={{ padding: '0.25rem 0.5rem', marginRight: '0.4rem' }} onClick={() => openEdit(p)} title={labels.label('form_edit_product')}><Pencil size={14} /></button>
+          <button className="btn btn-danger" style={{ padding: '0.25rem 0.5rem' }} onClick={() => handleDeleteProduct(p)}><Trash2 size={14} /></button>
+        </td>
       </tr>
     );
   };
 
-  return (
-    <div className="fade-in">
-      <div style={{ marginBottom: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-        <p className="text-muted" style={{ margin: 0 }}>{filteredProducts.length} of {products.length} products</p>
-        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search products..." style={{ minWidth: '220px' }} />
-          <button className="btn btn-primary" onClick={openAdd}><Plus size={18} /> Add Product</button>
-        </div>
-      </div>
-
-      {productGroups.length === 0 ? (
-        <div className="text-center text-muted" style={{ padding: '3rem', background: 'var(--bg-white)', border: '1px solid var(--border)', borderRadius: 'var(--radius)' }}>
-          {products.length === 0 ? 'No products yet.' : 'No products match your search.'}
-        </div>
-      ) : productGroups.map((group) => {
-        const collapsed = collapsedCategories[group.id] === true;
-        return (
-          <section key={group.id} style={{ marginBottom: '1rem', background: 'var(--bg-white)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', overflow: 'hidden' }}>
-            <button type="button" onClick={() => setCollapsedCategories((current) => ({ ...current, [group.id]: !collapsed }))} style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.25rem', background: 'var(--bg-light)', border: 0, borderBottom: collapsed ? 0 : '1px solid var(--border)', cursor: 'pointer', font: 'inherit', color: 'inherit', textAlign: 'left' }}>
-              <strong>{group.name} <span className="text-muted" style={{ fontWeight: 500 }}>({group.products.length})</span></strong>
-              <span className="text-muted">{collapsed ? 'Expand' : 'Collapse'}</span>
-            </button>
-            {!collapsed && <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '800px' }}>
-                <thead><tr style={{ borderBottom: '2px solid var(--border)' }}>{['SKU', 'Image', 'Name', 'Category', 'Price', 'Stock Qty', 'Status', 'On Sale', 'Liquidate Stock', 'Actions'].map((heading) => <th key={heading} style={{ padding: '0.75rem 1rem', textAlign: heading === 'Actions' ? 'right' : 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>{heading}</th>)}</tr></thead>
-                <tbody>{group.products.map(renderProductRow)}</tbody>
-              </table>
-            </div>}
-          </section>
-        );
-      })}
-
-      {showModal && (
-        <div className="modal-overlay active" onClick={() => setShowModal(false)}>
-          <div className="modal" style={{ maxWidth: '700px' }} onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>{editing ? 'Edit Product' : 'Add Product'}</h3>
-              <button className="btn-close" onClick={() => setShowModal(false)}><X size={20} /></button>
-            </div>
-            <form onSubmit={handleSave}>
-              <div className="modal-body">
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div className="form-group">
-                    <label>Name *</label>
-                    <input type="text" value={name} onChange={(e) => setName(e.target.value)} required />
-                  </div>
-                  <div className="form-group">
-                    <label>Category *</label>
-                    <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} required>
-                      <option value="">Select Category</option>
-                      {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label>Brand</label>
-                    <select value={brands.some((b) => b.name === brand) ? brand : ''} onChange={(e) => setBrand(e.target.value)} style={{ marginBottom: '0.5rem' }}>
-                      <option value="">Select a brand (or type below)</option>
-                      {brands.map((b) => <option key={b.id} value={b.name}>{b.name}</option>)}
-                    </select>
-                    <input type="text" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Type a brand (or pick above)" />
-                  </div>
-                  <div className="form-group">
-                    <label>Size</label>
-                    <input type="text" value={size} onChange={(e) => setSize(e.target.value)} placeholder="e.g., 600x600mm" />
-                  </div>
-                  <div className="form-group">
-                    <label>Finish</label>
-                    <input type="text" value={finish} onChange={(e) => setFinish(e.target.value)} placeholder="e.g., Matte, Glossy" />
-                  </div>
-                  <div className="form-group">
-                    <label>Stock Status</label>
-                    <select value={stockStatus} onChange={(e) => setStockStatus(e.target.value)}>
-                      <option value="In Stock">In Stock</option>
-                      <option value="Limited Stock">Limited Stock</option>
-                      <option value="Out of Stock">Out of Stock</option>
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label>Price * <small className="text-muted" style={{ fontWeight: 400 }}>(enter 0 for "Price On Request")</small></label>
-                    <input type="number" value={price} onChange={(e) => setPrice(e.target.value)} required min="0" step="0.01" placeholder="e.g., 45 (0 = Price On Request)" />
-                  </div>
-                  <div className="form-group">
-                    <label>Stock *</label>
-                    <input type="number" value={stockQuantity} onChange={(e) => setStockQuantity(e.target.value)} required min="0" step="0.01" placeholder="e.g., 120.50" />
-                  </div>
-                  <div className="form-group">
-                    <label>Unit *</label>
-                    <select value={unit} onChange={(e) => setUnit(e.target.value)} required>
-                      <option value="Sft">Sft</option>
-                      <option value="Box">Box</option>
-                      <option value="Unit">Unit</option>
-                      <option value="KG">KG</option>
-                      <option value="Lt">Lt</option>
-                      <option value="Ft">Ft</option>
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label>Colour</label>
-                    <select value={color && colourOptions.includes(color) ? color : color ? '__custom__' : ''} onChange={(e) => setColor(e.target.value === '__custom__' ? '' : e.target.value)}>
-                      <option value="">Select Colour</option>
-                      {colourOptions.map((option) => <option key={option} value={option}>{option}</option>)}
-                      <option value="__custom__">Other / type custom</option>
-                    </select>
-                    {(!color || !colourOptions.includes(color)) && <input type="text" value={color} onChange={(e) => setColor(e.target.value)} placeholder="Type a custom colour" style={{ marginTop: '0.5rem' }} />}
-                  </div>
-                  <div className="form-group">
-                    <label>Thickness</label>
-                    <input type="text" value={thickness} onChange={(e) => setThickness(e.target.value)} />
-                  </div>
-                  <div className="form-group">
-                    <label>Material</label>
-                    <input type="text" value={material} onChange={(e) => setMaterial(e.target.value)} />
-                  </div>
-                  <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '1.5rem' }}>
-                    <input type="checkbox" id="prod_onSale" checked={onSale} onChange={(e) => setOnSale(e.target.checked)} style={{ width: '20px', height: '20px' }} />
-                    <label htmlFor="prod_onSale" style={{ margin: 0, fontWeight: 700, color: 'var(--danger)', cursor: 'pointer' }}>Mark as "On Sale"</label>
-                  </div>
-                  <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '1.5rem' }}>
-                    <input type="checkbox" id="prod_liquidate" checked={liquidateStock} onChange={(e) => setLiquidateStock(e.target.checked)} style={{ width: '20px', height: '20px' }} />
-                    <label htmlFor="prod_liquidate" style={{ margin: 0, fontWeight: 700, color: 'var(--warning)', cursor: 'pointer' }}>Mark as "Liquidate Stock"</label>
-                  </div>
-                  <div className="form-group">
-                    <label>Discount %</label>
-                    <input type="number" value={discount} onChange={(e) => setDiscount(e.target.value)} min="0" max="100" placeholder="e.g., 15" />
-                  </div>
-                  <div className="form-group" style={{ gridColumn: 'span 2' }}>
-                    <label>Notes</label>
-                    <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} placeholder="Optional product notes for customers" />
-                  </div>
-                  <div className="form-group" style={{ gridColumn: 'span 2' }}>
-                    <label>Product Images (up to 5) {editing ? '(optional)' : '(required)'}</label>
-                    {editing && editing.image_urls && editing.image_urls.length > 0 && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', marginTop: '0.5rem', marginBottom: '0.75rem' }}>
-                        {editing.image_urls.map((url, idx) => {
-                          const isRemoved = removedImageUrls.includes(url);
-                          return (
-                            <div key={idx} style={{ position: 'relative', width: '72px', height: '72px' }}>
-                              <img src={url} alt={`Product ${idx + 1}`} style={{ width: '72px', height: '72px', objectFit: 'cover', borderRadius: 'var(--radius-sm)', opacity: isRemoved ? 0.35 : 1, filter: isRemoved ? 'grayscale(1)' : 'none' }} onError={(e) => { (e.target as HTMLImageElement).src = '/placeholder.png'; }} />
-                              <button type="button" onClick={() => setRemovedImageUrls((prev) => isRemoved ? prev.filter((u) => u !== url) : [...prev, url])} aria-label={isRemoved ? 'Restore image' : 'Remove image'} style={{ position: 'absolute', top: '-6px', right: '-6px', width: '22px', height: '22px', borderRadius: '50%', border: '1px solid var(--border)', background: isRemoved ? 'var(--success)' : 'var(--danger)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0, lineHeight: 1 }}>
-                                {isRemoved ? '+' : '×'}
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                    <input type="file" accept="image/*" multiple onChange={(e) => setImages(e.target.files)} />
-                    <small className="text-muted">{editing && editing.image_urls && editing.image_urls.length > 0 ? 'Click × on a thumbnail to remove it (click + to undo). New files will be added to the kept images.' : 'Select no more than 5 images.'}</small>
-                  </div>
-                  <div className="form-group" style={{ gridColumn: 'span 2' }}>
-                    <label>Catalog (PDF) — optional</label>
-                    {editing && editing.catalog_url && !removeCatalog && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.5rem', marginBottom: '0.75rem', padding: '0.5rem 0.75rem', background: 'var(--bg-light)', borderRadius: 'var(--radius-sm)' }}>
-                        <span style={{ fontSize: '0.875rem', fontWeight: 600 }}>Current catalog attached</span>
-                        <a href={editing.catalog_url} target="_blank" rel="noopener noreferrer" style={{ fontSize: '0.875rem', color: 'var(--accent)' }}>View</a>
-                        <button type="button" onClick={() => setRemoveCatalog(true)} style={{ marginLeft: 'auto', background: 'var(--danger)', color: '#fff', border: 0, borderRadius: 'var(--radius-sm)', padding: '0.25rem 0.5rem', cursor: 'pointer', fontSize: '0.75rem' }}>Remove</button>
-                      </div>
-                    )}
-                    {editing && removeCatalog && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.5rem', marginBottom: '0.75rem', padding: '0.5rem 0.75rem', background: 'var(--warning-light)', borderRadius: 'var(--radius-sm)' }}>
-                        <span style={{ fontSize: '0.875rem' }}>Catalog will be removed on save.</span>
-                        <button type="button" onClick={() => setRemoveCatalog(false)} style={{ marginLeft: 'auto', background: 'var(--success)', color: '#fff', border: 0, borderRadius: 'var(--radius-sm)', padding: '0.25rem 0.5rem', cursor: 'pointer', fontSize: '0.75rem' }}>Undo</button>
-                      </div>
-                    )}
-                    {(!editing || !editing.catalog_url || removeCatalog) && (
-                      <input type="file" accept="application/pdf" onChange={(e) => setCatalogFile(e.target.files?.[0] ?? null)} />
-                    )}
-                    {catalogFile && <small className="text-muted">Selected: {catalogFile.name}</small>}
-                    <small className="text-muted">Upload a PDF brochure or spec sheet. Customers get an "Open Catalog" button on the product page.</small>
-                  </div>
-                </div>
-              </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-outline" onClick={() => setShowModal(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary">Save Product</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ── Inventory Management Tab ────────────────────────────────
-function InventoryTab({ categories, products, settings, onRefresh, onOpenProducts }: {
-  categories: Category[];
-  products: Product[];
-  settings: Settings | null;
-  onRefresh: () => Promise<void>;
-  onOpenProducts: () => void;
-}) {
-  const { show, hide } = useLoader();
-  const [query, setQuery] = useState('');
-  const [categoryId, setCategoryId] = useState('');
-  const [threshold, setThreshold] = useState(String(settings?.low_stock_threshold ?? 10));
-  const [stockInputs, setStockInputs] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    setThreshold(String(settings?.low_stock_threshold ?? 10));
-  }, [settings?.low_stock_threshold]);
-
-  useEffect(() => {
-    setStockInputs(Object.fromEntries(products.map((product) => [product.id, String(product.stock_quantity ?? 0)])));
-  }, [products]);
-
-  const numericThreshold = Number.parseFloat(threshold);
-  const lowStockThreshold = Number.isFinite(numericThreshold) && numericThreshold >= 0 ? numericThreshold : 10;
-  const filteredProducts = products.filter((product) => {
-    const categoryMatches = !categoryId || product.category_id === categoryId;
-    const search = query.trim().toLowerCase();
-    const searchMatches = !search || [product.name, product.brand, product.size, product.sku]
-      .some((value) => value?.toLowerCase().includes(search));
-    return categoryMatches && searchMatches;
-  });
-  const totalStockValue = products.reduce((total, product) => total + Math.ceil(product.price || 0) * (product.stock_quantity || 0), 0);
-  const lowStockCount = products.filter((product) => (product.stock_quantity || 0) <= lowStockThreshold).length;
-
-  const saveThreshold = async () => {
-    const value = Number.parseFloat(threshold);
-    if (!Number.isFinite(value) || value < 0) {
-      setThreshold(String(settings?.low_stock_threshold ?? 10));
-      return;
-    }
-    const rounded = Number(value.toFixed(2));
-    setThreshold(String(rounded));
-    if (rounded === (settings?.low_stock_threshold ?? 10)) return;
-    show('Saving threshold...');
-    await saveSettings({ low_stock_threshold: rounded });
-    await onRefresh();
-    hide();
-  };
-
-  const saveStock = async (product: Product) => {
-    const value = Number.parseFloat(stockInputs[product.id] ?? '');
-    if (!Number.isFinite(value) || value < 0) {
-      setStockInputs((current) => ({ ...current, [product.id]: String(product.stock_quantity ?? 0) }));
-      return;
-    }
-    const rounded = Number(value.toFixed(2));
-    if (rounded === Number(product.stock_quantity ?? 0)) {
-      setStockInputs((current) => ({ ...current, [product.id]: rounded.toFixed(2) }));
-      return;
-    }
-    show('Saving stock...');
-    const { error } = await supabase.from('products').update({ stock_quantity: rounded }).eq('id', product.id);
-    if (error) {
-      alert('Could not update stock.');
-      setStockInputs((current) => ({ ...current, [product.id]: String(product.stock_quantity ?? 0) }));
-    } else {
-      await logActivity('UPDATE_STOCK', 'product', product.id);
-      await onRefresh();
-    }
-    hide();
-  };
+  const columnHeadings = [
+    labels.label('inv_sku'), labels.label('inv_image'), labels.label('inv_product'),
+    labels.label('inv_size'), labels.label('inv_price'), labels.label('inv_unit'),
+    labels.label('inv_stock'), labels.label('inv_on_sale'), 'Status', 'Liquidate',
+    labels.label('inv_actions'),
+  ];
 
   return (
     <div className="fade-in">
+      {/* Stat cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', marginBottom: '1.5rem' }}>
         <div style={{ background: 'var(--bg-white)', border: '1px solid var(--border)', borderTop: '3px solid var(--accent)', borderRadius: 'var(--radius)', padding: '1.25rem', boxShadow: 'var(--shadow-sm)' }}>
           <Package size={22} style={{ color: 'var(--accent)', marginBottom: '0.75rem' }} />
@@ -1158,52 +1097,229 @@ function InventoryTab({ categories, products, settings, onRefresh, onOpenProduct
         </div>
       </div>
 
-      <div style={{ background: 'var(--bg-white)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', overflow: 'hidden' }}>
-        <div style={{ padding: '1rem 1.25rem', background: 'var(--bg-light)', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-          <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem', marginRight: 'auto' }}><ClipboardList size={20} /> Inventory List</h3>
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search products..." style={{ maxWidth: '220px' }} />
+      {/* Toolbar: search + filter + add buttons */}
+      <div style={{ marginBottom: '1.25rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={labels.label('inv_search')} style={{ minWidth: '220px' }} />
           <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} style={{ width: 'auto' }}>
-            <option value="">All Categories</option>
+            <option value="">{labels.label('inv_all_categories')}</option>
             {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
           </select>
         </div>
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '760px' }}>
-            <thead>
-              <tr style={{ borderBottom: '2px solid var(--border)', background: 'var(--bg-light)' }}>
-                {['Image', 'Product', 'Brand', 'Size', 'Price', 'Stock', 'Action'].map((heading) => <th key={heading} style={{ padding: '0.75rem 1rem', textAlign: heading === 'Action' ? 'right' : 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>{heading}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {filteredProducts.length === 0 ? (
-                <tr><td colSpan={7} className="text-center text-muted" style={{ padding: '2rem' }}>No inventory items found.</td></tr>
-              ) : filteredProducts.map((product) => {
-                const quantity = product.stock_quantity || 0;
-                const isLow = quantity <= lowStockThreshold;
-                return (
-                  <tr key={product.id} style={{ borderBottom: '1px solid var(--border)', background: isLow ? 'var(--warning-light)' : undefined }}>
-                    <td style={{ padding: '0.75rem 1rem' }}><img src={product.image_urls?.[0] || '/placeholder.png'} alt={product.name} style={{ width: '48px', height: '48px', objectFit: 'cover', borderRadius: 'var(--radius-sm)' }} onError={(e) => { (e.target as HTMLImageElement).src = '/placeholder.png'; }} /></td>
-                    <td style={{ padding: '0.75rem 1rem' }}><strong>{product.name}</strong><br /><small className="text-muted">{categories.find((category) => category.id === product.category_id)?.name || '—'}</small></td>
-                    <td style={{ padding: '0.75rem 1rem' }}>{product.brand || '—'}</td>
-                    <td style={{ padding: '0.75rem 1rem' }}>{product.size || '—'}</td>
-                    <td style={{ padding: '0.75rem 1rem', fontWeight: 700 }}>{product.price ? <>₹{Math.ceil(product.price)}<br /><small className="text-muted">/ {product.unit || 'Sft'}</small></> : <span className="badge badge-info">Price On Request</span>}</td>
-                    <td style={{ padding: '0.75rem 1rem' }}><input type="number" min="0" step="0.01" value={stockInputs[product.id] ?? '0'} onChange={(e) => setStockInputs((current) => ({ ...current, [product.id]: e.target.value }))} onBlur={() => saveStock(product)} style={{ width: '92px', borderColor: isLow ? 'var(--danger)' : undefined }} /></td>
-                    <td style={{ padding: '0.75rem 1rem', textAlign: 'right' }}><button className="btn btn-outline" onClick={onOpenProducts} style={{ padding: '0.4rem 0.65rem' }}>Edit Product</button></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+          <button className="btn btn-outline" onClick={onOpenCategories}><Plus size={16} /> {labels.label('inv_add_category')}</button>
+          <button className="btn btn-outline" onClick={onOpenBrands}><Plus size={16} /> {labels.label('inv_add_brand')}</button>
+          <button className="btn btn-primary" onClick={openAdd}><Plus size={18} /> {labels.label('inv_add_product')}</button>
         </div>
       </div>
+
+      {/* Grouped list */}
+      {productGroups.length === 0 ? (
+        <div className="text-center text-muted" style={{ padding: '3rem', background: 'var(--bg-white)', border: '1px solid var(--border)', borderRadius: 'var(--radius)' }}>
+          {products.length === 0 ? 'No products yet.' : 'No products match your search.'}
+        </div>
+      ) : productGroups.map((group) => {
+        const collapsed = collapsedCategories[group.id] === true;
+        return (
+          <section key={group.id} style={{ marginBottom: '1rem', background: 'var(--bg-white)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', overflow: 'hidden' }}>
+            <button type="button" onClick={() => setCollapsedCategories((current) => ({ ...current, [group.id]: !collapsed }))} style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.25rem', background: 'var(--bg-light)', border: 0, borderBottom: collapsed ? 0 : '1px solid var(--border)', cursor: 'pointer', font: 'inherit', color: 'inherit', textAlign: 'left' }}>
+              <strong>{group.name} <span className="text-muted" style={{ fontWeight: 500 }}>({group.products.length})</span></strong>
+              <span className="text-muted">{collapsed ? 'Expand' : 'Collapse'}</span>
+            </button>
+            {!collapsed && <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '1100px' }}>
+                <thead><tr style={{ borderBottom: '2px solid var(--border)' }}>{columnHeadings.map((heading, index) => <th key={`${heading}-${index}`} style={{ padding: '0.75rem 1rem', textAlign: index === columnHeadings.length - 1 ? 'right' : 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>{heading}</th>)}</tr></thead>
+                <tbody>{group.products.map(renderProductRow)}</tbody>
+              </table>
+            </div>}
+          </section>
+        );
+      })}
+
+      {/* Product Add/Edit modal */}
+      {showProductModal && (
+        <div className="modal-overlay active" onClick={() => setShowProductModal(false)}>
+          <div className="modal" style={{ maxWidth: '700px' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>{editing ? labels.label('form_edit_product') : labels.label('form_add_product')}</h3>
+              <button className="btn-close" onClick={() => setShowProductModal(false)}><X size={20} /></button>
+            </div>
+            <form onSubmit={handleSaveProduct}>
+              <div className="modal-body">
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                  <div className="form-group">
+                    <label>{labels.label('form_name')} *</label>
+                    <input type="text" value={name} onChange={(e) => setName(e.target.value)} required />
+                  </div>
+                  <div className="form-group">
+                    <label>{labels.label('form_category')} *</label>
+                    <select value={formCategoryId} onChange={(e) => setFormCategoryId(e.target.value)} required>
+                      <option value="">Select Category</option>
+                      {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>{labels.label('form_brand')}</label>
+                    <select value={brands.some((b) => b.name === brand) ? brand : ''} onChange={(e) => setBrand(e.target.value)} style={{ marginBottom: '0.5rem' }}>
+                      <option value="">Select a brand (or type below)</option>
+                      {brands.map((b) => <option key={b.id} value={b.name}>{b.name}</option>)}
+                    </select>
+                    <input type="text" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Type a brand (or pick above)" />
+                  </div>
+                  <div className="form-group">
+                    <label>{labels.label('form_size')}</label>
+                    <input type="text" value={size} onChange={(e) => setSize(e.target.value)} placeholder="e.g., 600x1200" />
+                  </div>
+                  <div className="form-group">
+                    <label>{labels.label('form_size_unit')}</label>
+                    <select value={sizeUnit} onChange={(e) => setSizeUnit(e.target.value)}>
+                      {sizeUnitOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>{labels.label('form_finish')}</label>
+                    <input type="text" value={finish} onChange={(e) => setFinish(e.target.value)} placeholder="e.g., Matte, Glossy" />
+                  </div>
+                  <div className="form-group">
+                    <label>{labels.label('form_stock_status')}</label>
+                    <select value={stockStatus} onChange={(e) => setStockStatus(e.target.value)}>
+                      {stockStatusOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>{labels.label('form_price')} * <small className="text-muted" style={{ fontWeight: 400 }}>(0 = {labels.label('pub_price_on_request')})</small></label>
+                    <input type="number" value={price} onChange={(e) => setPrice(e.target.value)} required min="0" step="1" placeholder="e.g., 45" />
+                  </div>
+                  <div className="form-group">
+                    <label>{labels.label('form_stock')}</label>
+                    <input type="number" value={stockQuantity} onChange={(e) => setStockQuantity(e.target.value)} min="0" step="0.01" placeholder="e.g., 120.50 (optional)" />
+                  </div>
+                  <div className="form-group">
+                    <label>{labels.label('form_unit')} *</label>
+                    <select value={unit} onChange={(e) => setUnit(e.target.value)} required>
+                      {unitOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>{labels.label('form_alt_unit')}</label>
+                    <select value={altUnit} onChange={(e) => setAltUnit(e.target.value)}>
+                      <option value="">None</option>
+                      {altUnitOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>{labels.label('form_alt_qty')}</label>
+                    <input type="number" value={altQty} onChange={(e) => setAltQty(e.target.value)} min="0" step="0.01" placeholder="e.g., 2 tiles per Box" disabled={!altUnit} />
+                  </div>
+                  {altUnit && (
+                    <div className="form-group" style={{ gridColumn: 'span 2' }}>
+                      <div style={{ background: 'var(--bg-light)', borderRadius: 'var(--radius-sm)', padding: '0.75rem 1rem', fontSize: '0.85rem' }}>
+                        {boxAreaSft ? (
+                          <>
+                            <strong>Area per {altUnit}:</strong> approx. {Math.round(boxAreaSft)} sft
+                            {parsedSize.widthFt && parsedSize.heightFt && altQtyNum > 0 && (
+                              <span className="text-muted"> (tile ≈ {parsedSize.widthFt.toFixed(2)} × {parsedSize.heightFt.toFixed(2)} ft × {altQtyNum} pcs)</span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-muted">Enter a size like 600x1200 (in the selected size unit) and a quantity per {altUnit} to see the area per {altUnit}.</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  <div className="form-group">
+                    <label>{labels.label('form_colour')}</label>
+                    <select value={color && colourOptions.includes(color) ? color : color ? '__custom__' : ''} onChange={(e) => setColor(e.target.value === '__custom__' ? '' : e.target.value)}>
+                      <option value="">Select Colour</option>
+                      {colourOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+                      <option value="__custom__">Other / type custom</option>
+                    </select>
+                    {(!color || !colourOptions.includes(color)) && <input type="text" value={color} onChange={(e) => setColor(e.target.value)} placeholder="Type a custom colour" style={{ marginTop: '0.5rem' }} />}
+                  </div>
+                  <div className="form-group">
+                    <label>{labels.label('form_thickness')}</label>
+                    <input type="text" value={thickness} onChange={(e) => setThickness(e.target.value)} />
+                  </div>
+                  <div className="form-group">
+                    <label>{labels.label('form_material')}</label>
+                    <input type="text" value={material} onChange={(e) => setMaterial(e.target.value)} />
+                  </div>
+                  <div className="form-group">
+                    <label>{labels.label('form_discount')}</label>
+                    <input type="number" value={discount} onChange={(e) => setDiscount(e.target.value)} min="0" max="100" placeholder="e.g., 15" />
+                  </div>
+                  <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <input type="checkbox" id="prod_onSale" checked={onSale} onChange={(e) => setOnSale(e.target.checked)} style={{ width: '20px', height: '20px' }} />
+                    <label htmlFor="prod_onSale" style={{ margin: 0, fontWeight: 700, color: 'var(--danger)', cursor: 'pointer' }}>{labels.label('form_on_sale')}</label>
+                  </div>
+                  <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <input type="checkbox" id="prod_liquidate" checked={liquidateStock} onChange={(e) => setLiquidateStock(e.target.checked)} style={{ width: '20px', height: '20px' }} />
+                    <label htmlFor="prod_liquidate" style={{ margin: 0, fontWeight: 700, color: 'var(--warning)', cursor: 'pointer' }}>{labels.label('form_liquidate')}</label>
+                  </div>
+                  <div className="form-group" style={{ gridColumn: 'span 2' }}>
+                    <label>{labels.label('form_notes')}</label>
+                    <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} placeholder="Optional product notes for customers" />
+                  </div>
+                  <div className="form-group" style={{ gridColumn: 'span 2' }}>
+                    <label>{labels.label('form_images')} (up to 5) {editing ? '(optional)' : '(required)'}</label>
+                    {editing && editing.image_urls && editing.image_urls.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', marginTop: '0.5rem', marginBottom: '0.75rem' }}>
+                        {editing.image_urls.map((url, idx) => {
+                          const isRemoved = removedImageUrls.includes(url);
+                          return (
+                            <div key={idx} style={{ position: 'relative', width: '72px', height: '72px' }}>
+                              <img src={url} alt={`Product ${idx + 1}`} style={{ width: '72px', height: '72px', objectFit: 'cover', borderRadius: 'var(--radius-sm)', opacity: isRemoved ? 0.35 : 1, filter: isRemoved ? 'grayscale(1)' : 'none' }} onError={(e) => { (e.target as HTMLImageElement).src = '/placeholder.png'; }} />
+                              <button type="button" onClick={() => toggleRemoveImage(url)} aria-label={isRemoved ? 'Restore image' : 'Remove image'} style={{ position: 'absolute', top: '-6px', right: '-6px', width: '22px', height: '22px', borderRadius: '50%', border: '1px solid var(--border)', background: isRemoved ? 'var(--success)' : 'var(--danger)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0, lineHeight: 1 }}>
+                                {isRemoved ? '+' : '×'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <input type="file" accept="image/*" multiple onChange={(e) => setImages(e.target.files)} />
+                    <small className="text-muted">{editing && editing.image_urls && editing.image_urls.length > 0 ? 'Click × on a thumbnail to remove it (click + to undo). New files will be added to the kept images.' : 'Select no more than 5 images.'}</small>
+                  </div>
+                  <div className="form-group" style={{ gridColumn: 'span 2' }}>
+                    <label>{labels.label('form_catalog')} — optional</label>
+                    {editing && editing.catalog_url && !removeCatalog && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.5rem', marginBottom: '0.75rem', padding: '0.5rem 0.75rem', background: 'var(--bg-light)', borderRadius: 'var(--radius-sm)' }}>
+                        <span style={{ fontSize: '0.875rem', fontWeight: 600 }}>Current catalog attached</span>
+                        <a href={editing.catalog_url} target="_blank" rel="noopener noreferrer" style={{ fontSize: '0.875rem', color: 'var(--accent)' }}>View</a>
+                        <button type="button" onClick={() => setRemoveCatalog(true)} style={{ marginLeft: 'auto', background: 'var(--danger)', color: '#fff', border: 0, borderRadius: 'var(--radius-sm)', padding: '0.25rem 0.5rem', cursor: 'pointer', fontSize: '0.75rem' }}>Remove</button>
+                      </div>
+                    )}
+                    {editing && removeCatalog && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.5rem', marginBottom: '0.75rem', padding: '0.5rem 0.75rem', background: 'var(--warning-light)', borderRadius: 'var(--radius-sm)' }}>
+                        <span style={{ fontSize: '0.875rem' }}>Catalog will be removed on save.</span>
+                        <button type="button" onClick={() => setRemoveCatalog(false)} style={{ marginLeft: 'auto', background: 'var(--success)', color: '#fff', border: 0, borderRadius: 'var(--radius-sm)', padding: '0.25rem 0.5rem', cursor: 'pointer', fontSize: '0.75rem' }}>Undo</button>
+                      </div>
+                    )}
+                    {(!editing || !editing.catalog_url || removeCatalog) && (
+                      <input type="file" accept="application/pdf" onChange={(e) => setCatalogFile(e.target.files?.[0] ?? null)} />
+                    )}
+                    {catalogFile && <small className="text-muted">Selected: {catalogFile.name}</small>}
+                    <small className="text-muted">Upload a PDF brochure or spec sheet. Customers get an "{labels.label('pub_open_catalog')}" button on the product page.</small>
+                  </div>
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn btn-outline" onClick={() => setShowProductModal(false)}>Cancel</button>
+                <button type="submit" className="btn btn-primary">{labels.label('form_save_product')}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
-
 }
 
 // ── Enquiries Tab ──────────────────────────────────────────
 
 function EnquiriesTab({ enquiries, onRefresh }: { enquiries: Enquiry[]; onRefresh: () => Promise<void> }) {
+  const labels = useFieldLabels();
+  const enquiryStatusOptions = labels.option('enquiry_statuses');
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Enquiry | null>(null);
   const [assignee, setAssignee] = useState('');
@@ -1287,13 +1403,13 @@ function EnquiriesTab({ enquiries, onRefresh }: { enquiries: Enquiry[]; onRefres
       <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '900px' }}>
         <thead>
           <tr style={{ borderBottom: '2px solid var(--border)', background: 'var(--bg-light)' }}>
-            <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Date</th>
-            <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Customer</th>
-            <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Phone</th>
-            <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Message</th>
-            <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Notes</th>
-            <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Status</th>
-            <th style={{ padding: '0.75rem 1rem', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Actions</th>
+            <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>{labels.label('enq_date')}</th>
+            <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>{labels.label('enq_customer')}</th>
+            <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>{labels.label('enq_phone')}</th>
+            <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>{labels.label('enq_message')}</th>
+            <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>{labels.label('enq_notes')}</th>
+            <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>{labels.label('enq_status')}</th>
+            <th style={{ padding: '0.75rem 1rem', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>{labels.label('inv_actions')}</th>
           </tr>
         </thead>
         <tbody>
@@ -1302,7 +1418,7 @@ function EnquiriesTab({ enquiries, onRefresh }: { enquiries: Enquiry[]; onRefres
               <td style={{ padding: '0.75rem 1rem' }}><small>{new Date(e.created_at).toLocaleString()}</small></td>
               <td style={{ padding: '0.75rem 1rem' }}>
                 <strong>{e.name}</strong><br />
-                <small className="text-muted">Assigned: <span style={{ color: 'var(--primary)' }}>{e.assignee || 'Unassigned'}</span></small>
+                <small className="text-muted">{labels.label('enq_assigned_to')} <span style={{ color: 'var(--primary)' }}>{e.assignee || labels.label('enq_unassigned')}</span></small>
               </td>
               <td style={{ padding: '0.75rem 1rem' }}>{e.phone}<br /><small>{e.email || '—'}</small></td>
               <td style={{ padding: '0.75rem 1rem', maxWidth: '240px', whiteSpace: 'pre-wrap' }}>
@@ -1325,7 +1441,7 @@ function EnquiriesTab({ enquiries, onRefresh }: { enquiries: Enquiry[]; onRefres
                 </span>
               </td>
               <td style={{ padding: '0.75rem 1rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                <button className="btn btn-outline" style={{ padding: '0.25rem 0.5rem', marginRight: '0.4rem' }} onClick={() => openModal(e)}>Update</button>
+                <button className="btn btn-outline" style={{ padding: '0.25rem 0.5rem', marginRight: '0.4rem' }} onClick={() => openModal(e)}>{labels.label('enq_update')}</button>
                 {isArchived ? (
                   <button className="btn btn-outline" style={{ padding: '0.25rem 0.5rem', color: 'var(--success)' }} onClick={() => handleUnarchive(e)} title="Restore to active"><RotateCcw size={14} /></button>
                 ) : (
@@ -1362,7 +1478,7 @@ function EnquiriesTab({ enquiries, onRefresh }: { enquiries: Enquiry[]; onRefres
 
       {/* Filters */}
       <div style={{ display: 'flex', alignItems: 'end', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '1rem', padding: '1rem', background: 'var(--bg-white)', border: '1px solid var(--border)', borderRadius: 'var(--radius)' }}>
-        <div className="form-group" style={{ margin: 0 }}><label>Status</label><select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}><option value="">All statuses</option><option value="New">New</option><option value="Assigned">Assigned</option><option value="Closed">Closed</option></select></div>
+        <div className="form-group" style={{ margin: 0 }}><label>{labels.label('enq_status')}</label><select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}><option value="">All statuses</option>{enquiryStatusOptions.map((option) => <option key={option} value={option}>{option}</option>)}</select></div>
         <div className="form-group" style={{ margin: 0 }}><label>From date</label><input type="date" value={filterDateFrom} onChange={(e) => setFilterDateFrom(e.target.value)} /></div>
         <div className="form-group" style={{ margin: 0 }}><label>To date</label><input type="date" value={filterDateTo} onChange={(e) => setFilterDateTo(e.target.value)} /></div>
         <button type="button" className="btn btn-outline" onClick={() => { setFilterStatus(''); setFilterDateFrom(''); setFilterDateTo(''); }}>Clear Filters</button>
@@ -1388,19 +1504,18 @@ function EnquiriesTab({ enquiries, onRefresh }: { enquiries: Enquiry[]; onRefres
             <form onSubmit={handleSave}>
               <div className="modal-body">
                 <div className="form-group">
-                  <label>Assign To</label>
+                  <label>{labels.label('enq_assign_to')}</label>
                   <input type="text" value={assignee} onChange={(e) => setAssignee(e.target.value)} placeholder="e.g., Harisha or Babu" />
                 </div>
                 <div className="form-group">
-                  <label>Status</label>
+                  <label>{labels.label('enq_status')}</label>
                   <select value={status} onChange={(e) => setStatus(e.target.value)}>
-                    <option value="New">New</option>
-                    <option value="Assigned">Assigned</option>
-                    <option value="Closed">Closed / Resolved</option>
+                    {enquiryStatusOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+                    {!enquiryStatusOptions.includes(status) && status && <option value={status}>{status}</option>}
                   </select>
                 </div>
                 <div className="form-group">
-                  <label>Internal Comment / Notes</label>
+                  <label>{labels.label('enq_comment')}</label>
                   <textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Add resolution notes here..." />
                 </div>
               </div>
@@ -1438,10 +1553,14 @@ function SettingsTab({ settings, onRefresh }: { settings: Settings | null; onRef
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [removeLogo, setRemoveLogo] = useState(false);
   const [profiles, setProfiles] = useState<ProfileDraft[]>([]);
+  const [labelDraft, setLabelDraft] = useState<Record<string, string>>({});
+  const [optionDraft, setOptionDraft] = useState<Record<string, string[]>>({});
   const { show, hide } = useLoader();
 
   useEffect(() => {
     if (settings) {
+      setLabelDraft(settings.field_labels || {});
+      setOptionDraft(settings.field_options || {});
       setForm({
         company_name: settings.company_name || '',
         phone: settings.phone || '',
@@ -1524,6 +1643,8 @@ function SettingsTab({ settings, onRefresh }: { settings: Settings | null; onRef
       about_history: aboutHistory.trim(),
       about_profiles: savedProfiles,
       product_colour_options: colourOptions.map((value) => value.trim()).filter(Boolean),
+      field_labels: Object.fromEntries(Object.entries(labelDraft).filter(([, value]) => value.trim())),
+      field_options: Object.fromEntries(Object.entries(optionDraft).map(([key, list]) => [key, list])),
       logo_url: savedLogoUrl,
       visual_search_threshold: Number(visualForm.threshold.toFixed(2)),
       visual_search_max_results: Math.round(visualForm.maxResults),
@@ -1660,8 +1781,170 @@ function SettingsTab({ settings, onRefresh }: { settings: Settings | null; onRef
             ))}
           </div>
         </div>
+        <FieldNamesValuesSection settings={settings} labelDraft={labelDraft} setLabelDraft={setLabelDraft} optionDraft={optionDraft} setOptionDraft={setOptionDraft} />
         <button type="submit" className="btn btn-primary" style={{ padding: '0.875rem 2rem' }}>Save Settings</button>
       </form>
+    </div>
+  );
+}
+
+// ── Field Names & Values editor (Settings section) ─────────
+
+const LABEL_GROUP_META: {
+  title: string;
+  description: string;
+  keys: FieldLabelKey[];
+}[] = [
+  {
+    title: 'Inventory Management',
+    description: 'Column headings, form labels, and button texts on the Inventory Management screen.',
+    keys: [
+      'inv_sku', 'inv_image', 'inv_product', 'inv_size', 'inv_price', 'inv_unit', 'inv_stock', 'inv_on_sale', 'inv_actions',
+      'form_name', 'form_category', 'form_brand', 'form_size', 'form_size_unit', 'form_finish', 'form_stock_status',
+      'form_price', 'form_stock', 'form_unit', 'form_alt_unit', 'form_alt_qty', 'form_colour', 'form_thickness',
+      'form_material', 'form_discount', 'form_notes', 'form_images', 'form_catalog', 'form_on_sale', 'form_liquidate',
+      'form_save_product', 'inv_add_product', 'inv_add_category', 'inv_add_brand', 'inv_search', 'inv_all_categories',
+    ],
+  },
+  {
+    title: 'Enquiries',
+    description: 'Column headings and form labels on the Enquiries screen.',
+    keys: [
+      'enq_date', 'enq_customer', 'enq_phone', 'enq_message', 'enq_notes', 'enq_status',
+      'enq_assign_to', 'enq_comment', 'enq_update', 'enq_assigned_to', 'enq_unassigned',
+    ],
+  },
+  {
+    title: 'Public Pages',
+    description: 'Headings, buttons, and form labels customers see on the public site.',
+    keys: [
+      'pub_price_on_request', 'pub_get_quote', 'pub_details', 'pub_pay_advance', 'pub_open_catalog',
+      'pub_specifications', 'pub_notes', 'pub_back_to_products', 'pub_load_more', 'pub_search_products',
+      'pub_all_products', 'pub_in_stock_label', 'pub_contact_title', 'pub_full_name', 'pub_email',
+      'pub_phone', 'pub_message',
+    ],
+  },
+];
+
+const OPTION_GROUP_META: {
+  title: string;
+  description: string;
+  key: FieldOptionKey;
+}[] = [
+  { title: 'Unit options', description: 'Choices in the Unit dropdown (product form and inventory list).', key: 'units' },
+  { title: 'Size Unit options', description: 'Choices for the unit the Size is measured in.', key: 'size_units' },
+  { title: 'Alternate Unit options', description: 'Choices for the alternate packing unit (e.g. Box).', key: 'alt_units' },
+  { title: 'Stock Status options', description: 'Choices for stock status on products.', key: 'stock_statuses' },
+  { title: 'Enquiry Status options', description: 'Choices for enquiry status. Existing records keep their stored value; new selections use this list.', key: 'enquiry_statuses' },
+];
+
+function FieldNamesValuesSection({ settings, labelDraft, setLabelDraft, optionDraft, setOptionDraft }: {
+  settings: Settings | null;
+  labelDraft: Record<string, string>;
+  setLabelDraft: (updater: (current: Record<string, string>) => Record<string, string>) => void;
+  optionDraft: Record<string, string[]>;
+  setOptionDraft: (updater: (current: Record<string, string[]>) => Record<string, string[]>) => void;
+}) {
+  const [newOptionValues, setNewOptionValues] = useState<Record<string, string>>({});
+
+  const getLabelText = (key: FieldLabelKey) => labelDraft[key]?.trim() || '';
+  const getOptionList = (key: FieldOptionKey): string[] => {
+    const saved = optionDraft[key];
+    if (saved && saved.length > 0) return saved;
+    return [...DEFAULT_OPTIONS[key]];
+  };
+
+  const setLabelText = (key: FieldLabelKey, value: string) => {
+    setLabelDraft((current) => ({ ...current, [key]: value }));
+  };
+
+  const renameOption = (key: FieldOptionKey, oldValue: string, value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed || trimmed === oldValue) {
+      setOptionDraft((current) => ({ ...current, [key]: getOptionList(key).map((v) => (v === oldValue ? oldValue : v)) }));
+      return;
+    }
+    if (getOptionList(key).some((v) => v.toLowerCase() === trimmed.toLowerCase() && v !== oldValue)) return;
+    setOptionDraft((current) => ({ ...current, [key]: getOptionList(key).map((v) => (v === oldValue ? trimmed : v)) }));
+  };
+
+  const removeOption = (key: FieldOptionKey, value: string) => {
+    setOptionDraft((current) => ({ ...current, [key]: getOptionList(key).filter((v) => v !== value) }));
+  };
+
+  const addOption = (key: FieldOptionKey) => {
+    const value = (newOptionValues[key] || '').trim();
+    if (!value) return;
+    if (getOptionList(key).some((v) => v.toLowerCase() === value.toLowerCase())) {
+      setNewOptionValues((current) => ({ ...current, [key]: '' }));
+      return;
+    }
+    setOptionDraft((current) => ({ ...current, [key]: [...getOptionList(key), value] }));
+    setNewOptionValues((current) => ({ ...current, [key]: '' }));
+  };
+
+  return (
+    <div style={{ marginTop: '2rem', paddingTop: '1.5rem', borderTop: '1px solid var(--border)' }}>
+      <h3 style={{ marginBottom: '0.35rem' }}>Field Names &amp; Values</h3>
+      <p className="text-muted" style={{ fontSize: '0.8rem', marginBottom: '1rem' }}>
+        Rename any field name shown across the app and edit dropdown option lists, grouped by screen.
+        Leave a box empty to use the built-in default name shown as its placeholder.
+      </p>
+
+      {LABEL_GROUP_META.map((group) => (
+        <div key={group.title} style={{ marginBottom: '1.5rem', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '1rem', background: 'var(--bg-light)' }}>
+          <strong style={{ display: 'block', marginBottom: '0.25rem' }}>{group.title}</strong>
+          <p className="text-muted" style={{ fontSize: '0.75rem', marginBottom: '0.75rem' }}>{group.description}</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '0.5rem 1rem' }}>
+            {group.keys.map((key) => (
+              <div key={key} className="form-group" style={{ margin: 0 }}>
+                <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{DEFAULT_LABELS[key]}</label>
+                <input
+                  type="text"
+                  value={getLabelText(key)}
+                  onChange={(e) => setLabelText(key, e.target.value)}
+                  placeholder={DEFAULT_LABELS[key]}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+
+      <div style={{ marginBottom: '1rem', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '1rem', background: 'var(--bg-light)' }}>
+        <strong style={{ display: 'block', marginBottom: '0.25rem' }}>Dropdown Values</strong>
+        <p className="text-muted" style={{ fontSize: '0.75rem', marginBottom: '0.75rem' }}>Edit, add, or remove the choices offered in each dropdown. Built-in defaults stay available so existing records always keep a valid value.</p>
+        {OPTION_GROUP_META.map((group) => (
+          <div key={group.key} style={{ marginBottom: '1rem' }}>
+            <label style={{ fontSize: '0.75rem', fontWeight: 700 }}>{group.title}</label>
+            <p className="text-muted" style={{ fontSize: '0.7rem', marginBottom: '0.4rem' }}>{group.description}</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.5rem' }}>
+              {getOptionList(group.key).map((option) => (
+                <span key={option} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', background: 'var(--bg-white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-full)', padding: '0.3rem 0.6rem', fontSize: '0.85rem' }}>
+                  <input
+                    type="text"
+                    value={option}
+                    onChange={(e) => renameOption(group.key, option, e.target.value)}
+                    style={{ border: 0, background: 'transparent', padding: 0, width: `${Math.max(4, option.length)}ch`, fontSize: '0.85rem' }}
+                    aria-label={`Rename ${option}`}
+                  />
+                  <button type="button" onClick={() => removeOption(group.key, option)} aria-label={`Remove ${option}`} style={{ border: 0, background: 'transparent', color: 'var(--danger)', cursor: 'pointer', padding: '0.1rem' }}><X size={13} /></button>
+                </span>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <input
+                type="text"
+                value={newOptionValues[group.key] || ''}
+                onChange={(e) => setNewOptionValues((current) => ({ ...current, [group.key]: e.target.value }))}
+                placeholder={`Add to ${group.title}`}
+                style={{ maxWidth: '220px' }}
+              />
+              <button type="button" className="btn btn-outline" onClick={() => addOption(group.key)}>Add</button>
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
