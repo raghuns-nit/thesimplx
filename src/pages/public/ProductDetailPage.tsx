@@ -54,7 +54,7 @@ export default function ProductDetailPage() {
 
   const specEntries: Array<{ label: string; value: string | null; catalog?: boolean }> = [
     { label: 'Catalog', value: product.catalog_url || null, catalog: true },
-    { label: 'Size', value: product.size },
+    { label: 'Size', value: [product.size, product.size_unit].filter(Boolean).join(' ') || null },
     { label: 'Finish', value: product.finish },
     { label: 'Status', value: product.stock_status },
   ];
