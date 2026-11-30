@@ -203,7 +203,7 @@ export default function AdminApp() {
         </div>
 
         {/* Tab content */}
-        <div className="admin-content-pad" style={{ flex: 1, padding: '2rem 1.5rem', maxWidth: '1100px', margin: '0 auto', width: '100%' }}>
+        <div className="admin-content-pad" style={{ flex: 1, padding: '2rem 1.5rem', width: '100%' }}>
           {tab === 'dashboard' && <DashboardTab categories={categories} products={products} enquiries={enquiries} logs={logs} onNavigate={setTab} />}
           {tab === 'categories' && <CategoriesTab categories={categories} products={products} onRefresh={refreshAll} />}
           {tab === 'brands' && <BrandsTab brands={brands} products={products} onRefresh={refreshAll} />}
@@ -222,6 +222,8 @@ export default function AdminApp() {
           .admin-nav-toggle { display: block !important; }
           .admin-content { margin-left: 260px !important; transition: margin-left 0.2s ease; }
           .admin-sidebar-collapsed .admin-content { margin-left: 0 !important; }
+          .admin-content-pad { max-width: 1100px; margin: 0 auto; transition: max-width 0.2s ease; }
+          .admin-sidebar-collapsed .admin-content-pad { max-width: none; }
         }
         @media (max-width: 768px) {
           .admin-content { margin-left: 0 !important; }
