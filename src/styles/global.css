@@ -387,6 +387,7 @@ textarea { resize: vertical; min-height: 100px; }
   .about-profiles-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
+  .hero-supporting-text { display: none; }
   .header-inner { gap: 0.5rem; flex-wrap: wrap; }
   .header-inner .logo-container { flex-shrink: 0; }
   .header-inner .logo-container img { max-width: 132px !important; width: auto !important; height: auto !important; }

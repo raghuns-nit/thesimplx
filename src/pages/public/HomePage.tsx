@@ -84,7 +84,7 @@ export default function HomePage() {
           <h1 style={{ color: '#fff', marginBottom: '1rem', maxWidth: '700px', margin: '0 auto 1rem' }} aria-label="Simple Luxuries">
             <span style={{ color: 'var(--accent)' }}>Simp</span>le <span style={{ color: 'var(--accent)' }}>L</span>u<span style={{ color: 'var(--accent)' }}>x</span>uries
           </h1>
-          <p style={{ fontSize: '1.125rem', opacity: 0.7, maxWidth: '560px', margin: '0 auto 2.5rem', lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>
+          <p className="hero-supporting-text" style={{ fontSize: '1.125rem', opacity: 0.7, maxWidth: '560px', margin: '0 auto 2.5rem', lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>
             {heroDescription}
           </p>
           <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
