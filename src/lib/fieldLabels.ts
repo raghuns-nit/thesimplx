@@ -3,7 +3,7 @@ import type { Settings } from '../types';
 export type FieldLabelKey =
   // Inventory list columns
   | 'inv_sku' | 'inv_image' | 'inv_product' | 'inv_category' | 'inv_brand' | 'inv_size'
-  | 'inv_price' | 'inv_unit' | 'inv_stock' | 'inv_on_sale' | 'inv_actions'
+  | 'inv_price' | 'inv_unit' | 'inv_stock' | 'inv_on_sale' | 'inv_liquidate' | 'inv_alt_unit' | 'inv_actions'
   // Product form
   | 'form_name' | 'form_category' | 'form_brand' | 'form_size' | 'form_size_unit'
   | 'form_finish' | 'form_stock_status' | 'form_price' | 'form_stock' | 'form_unit'
@@ -42,6 +42,8 @@ export const DEFAULT_LABELS: Record<FieldLabelKey, string> = {
   inv_unit: 'Unit',
   inv_stock: 'Stock',
   inv_on_sale: 'On Sale',
+  inv_liquidate: 'Liquidate',
+  inv_alt_unit: 'Alt. Unit / Qty',
   inv_actions: 'Actions',
   form_name: 'Name',
   form_category: 'Category',

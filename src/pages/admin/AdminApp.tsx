@@ -680,6 +680,8 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
   const [threshold, setThreshold] = useState(String(settings?.low_stock_threshold ?? 10));
   const [stockInputs, setStockInputs] = useState<Record<string, string>>({});
   const [priceInputs, setPriceInputs] = useState<Record<string, string>>({});
+  const [discountInputs, setDiscountInputs] = useState<Record<string, string>>({});
+  const [altQtyInputs, setAltQtyInputs] = useState<Record<string, string>>({});
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
   const [showProductModal, setShowProductModal] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
@@ -726,6 +728,11 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
   useEffect(() => {
     setStockInputs(Object.fromEntries(products.map((product) => [product.id, String(product.stock_quantity ?? 0)])));
     setPriceInputs(Object.fromEntries(products.map((product) => [product.id, product.price == null ? '' : String(product.price)])));
+    setDiscountInputs(Object.fromEntries(products.map((product) => {
+      const specs = product.specifications as Record<string, unknown> | null;
+      return [product.id, (specs?.discount as string) || ''];
+    })));
+    setAltQtyInputs(Object.fromEntries(products.map((product) => [product.id, product.alt_qty == null ? '' : String(product.alt_qty)])));
   }, [products]);
 
   const numericThreshold = Number.parseFloat(threshold);
@@ -825,10 +832,90 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
 
   const saveOnSale = async (product: Product, checked: boolean) => {
     show('Updating...');
-    const specs = { ...((product.specifications as Record<string, unknown>) || {}), onSale: checked };
+    const specs = { ...((product.specifications as Record<string, unknown>) || {}), onSale: checked } as Record<string, unknown>;
+    if (!checked) delete specs.discount;
     const { error } = await supabase.from('products').update({ specifications: specs }).eq('id', product.id);
     if (error) {
       alert('Could not update On Sale.');
+    } else {
+      if (!checked) setDiscountInputs((current) => ({ ...current, [product.id]: '' }));
+      await logActivity('UPDATE_PRODUCT', 'product', product.id);
+      await onRefresh();
+    }
+    hide();
+  };
+
+  const saveDiscount = async (product: Product) => {
+    const raw = (discountInputs[product.id] ?? '').trim();
+    if (raw === '') {
+      await saveOnSale(product, false);
+      return;
+    }
+    const value = Number.parseFloat(raw);
+    if (!Number.isFinite(value) || value <= 0 || value > 100) {
+      const specs = product.specifications as Record<string, unknown> | null;
+      setDiscountInputs((current) => ({ ...current, [product.id]: (specs?.discount as string) || '' }));
+      return;
+    }
+    const rounded = Math.ceil(value);
+    show('Updating...');
+    const specs = { ...((product.specifications as Record<string, unknown>) || {}), onSale: true, discount: String(rounded) };
+    const { error } = await supabase.from('products').update({ specifications: specs }).eq('id', product.id);
+    if (error) {
+      alert('Could not update discount.');
+    } else {
+      setDiscountInputs((current) => ({ ...current, [product.id]: String(rounded) }));
+      await logActivity('UPDATE_PRODUCT', 'product', product.id);
+      await onRefresh();
+    }
+    hide();
+  };
+
+  const saveLiquidate = async (product: Product, checked: boolean) => {
+    show('Updating...');
+    const { error } = await supabase.from('products').update({ liquidate_stock: checked }).eq('id', product.id);
+    if (error) {
+      alert('Could not update Liquidate.');
+    } else {
+      await logActivity('UPDATE_PRODUCT', 'product', product.id);
+      await onRefresh();
+    }
+    hide();
+  };
+
+  const saveAltUnit = async (product: Product, newAltUnit: string) => {
+    if ((newAltUnit || '') === (product.alt_unit || '')) return;
+    show('Updating...');
+    const altQtyValue = newAltUnit ? Number.parseFloat(altQtyInputs[product.id] ?? '') : null;
+    const updates: Record<string, unknown> = {
+      alt_unit: newAltUnit || null,
+      alt_qty: newAltUnit && altQtyValue != null && Number.isFinite(altQtyValue) && altQtyValue > 0 ? altQtyValue : null,
+    };
+    const { error } = await supabase.from('products').update(updates).eq('id', product.id);
+    if (error) {
+      alert('Could not update alternate unit.');
+    } else {
+      if (!newAltUnit) setAltQtyInputs((current) => ({ ...current, [product.id]: '' }));
+      await logActivity('UPDATE_PRODUCT', 'product', product.id);
+      await onRefresh();
+    }
+    hide();
+  };
+
+  const saveAltQty = async (product: Product) => {
+    if (!product.alt_unit) return;
+    const raw = (altQtyInputs[product.id] ?? '').trim();
+    const value = raw === '' ? null : Number.parseFloat(raw);
+    const next = value != null && Number.isFinite(value) && value > 0 ? Number(value.toFixed(2)) : null;
+    if (next === (product.alt_qty ?? null)) {
+      setAltQtyInputs((current) => ({ ...current, [product.id]: product.alt_qty == null ? '' : String(product.alt_qty) }));
+      return;
+    }
+    show('Updating...');
+    const { error } = await supabase.from('products').update({ alt_qty: next }).eq('id', product.id);
+    if (error) {
+      alert('Could not update quantity per alternate unit.');
+      setAltQtyInputs((current) => ({ ...current, [product.id]: product.alt_qty == null ? '' : String(product.alt_qty) }));
     } else {
       await logActivity('UPDATE_PRODUCT', 'product', product.id);
       await onRefresh();
@@ -1059,7 +1146,6 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
     const cat = categories.find((c) => c.id === p.category_id);
     const specs = p.specifications as Record<string, unknown> | null;
     const isOnSale = specs?.onSale === true || specs?.onSale === 'true';
-    const disc = (specs?.discount as string) || '';
     const quantity = p.stock_quantity || 0;
     const isLow = quantity <= lowStockThreshold;
     const boxSft = sftPerAltUnit(p);
@@ -1101,14 +1187,55 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
           />
         </td>
         <td style={{ padding: '0.75rem 1rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <input
+              type="checkbox"
+              checked={isOnSale}
+              onChange={(e) => saveOnSale(p, e.target.checked)}
+              style={{ width: '18px', height: '18px', cursor: 'pointer' }}
+              aria-label="On Sale"
+            />
+            <input
+              type="number" min="1" max="100" step="1"
+              value={discountInputs[p.id] ?? ''}
+              onChange={(e) => setDiscountInputs((current) => ({ ...current, [p.id]: e.target.value }))}
+              onBlur={() => saveDiscount(p)}
+              disabled={!isOnSale}
+              placeholder="%"
+              style={{ width: '56px', padding: '0.3rem 0.45rem' }}
+              aria-label="Discount percent"
+            />
+          </div>
+        </td>
+        <td style={{ padding: '0.75rem 1rem' }}>
           <input
             type="checkbox"
-            checked={isOnSale}
-            onChange={(e) => saveOnSale(p, e.target.checked)}
+            checked={Boolean(p.liquidate_stock)}
+            onChange={(e) => saveLiquidate(p, e.target.checked)}
             style={{ width: '18px', height: '18px', cursor: 'pointer' }}
-            aria-label="On Sale"
+            aria-label="Liquidate"
           />
-          {isOnSale && disc && <small className="text-muted" style={{ display: 'block' }}>{disc}%</small>}
+        </td>
+        <td style={{ padding: '0.75rem 1rem' }}>
+          <select
+            value={p.alt_unit || ''}
+            onChange={(e) => saveAltUnit(p, e.target.value)}
+            style={{ width: 'auto', padding: '0.3rem 0.45rem' }}
+            aria-label="Alternate Unit"
+          >
+            <option value="">None</option>
+            {altUnitOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+          </select>
+          <input
+            type="number" min="0" step="0.01"
+            value={altQtyInputs[p.id] ?? ''}
+            onChange={(e) => setAltQtyInputs((current) => ({ ...current, [p.id]: e.target.value }))}
+            onBlur={() => saveAltQty(p)}
+            disabled={!p.alt_unit}
+            placeholder="Qty"
+            style={{ width: '64px', padding: '0.3rem 0.45rem', marginTop: '0.35rem', display: 'block' }}
+            aria-label="Quantity per Alternate Unit"
+          />
         </td>
         <td style={{ padding: '0.75rem 1rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
           <button className="btn btn-outline" style={{ padding: '0.25rem 0.5rem', marginRight: '0.4rem' }} onClick={() => openEdit(p)} title={labels.label('form_edit_product')}><Pencil size={14} /></button>
@@ -1122,6 +1249,7 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
     labels.label('inv_image'), labels.label('inv_product'),
     labels.label('inv_price'), labels.label('inv_unit'),
     labels.label('inv_stock'), labels.label('inv_on_sale'),
+    labels.label('inv_liquidate'), labels.label('inv_alt_unit'),
     labels.label('inv_actions'),
   ];
 
@@ -1181,7 +1309,7 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
               <span className="text-muted">{collapsed ? 'Expand' : 'Collapse'}</span>
             </button>
             {!collapsed && <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '880px' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '1080px' }}>
                 <thead><tr style={{ borderBottom: '2px solid var(--border)' }}>{columnHeadings.map((heading, index) => <th key={`${heading}-${index}`} style={{ padding: '0.75rem 1rem', textAlign: index === columnHeadings.length - 1 ? 'right' : 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>{heading}</th>)}</tr></thead>
                 <tbody>{group.products.map(renderProductRow)}</tbody>
               </table>
@@ -1890,7 +2018,7 @@ const LABEL_GROUP_META: {
     title: 'Inventory Management',
     description: 'Column headings, form labels, and button texts on the Inventory Management screen.',
     keys: [
-      'inv_image', 'inv_product', 'inv_price', 'inv_unit', 'inv_stock', 'inv_on_sale', 'inv_actions',
+      'inv_image', 'inv_product', 'inv_price', 'inv_unit', 'inv_stock', 'inv_on_sale', 'inv_liquidate', 'inv_alt_unit', 'inv_actions',
       'form_name', 'form_category', 'form_brand', 'form_size', 'form_size_unit', 'form_finish', 'form_stock_status',
       'form_price', 'form_stock', 'form_unit', 'form_alt_unit', 'form_alt_qty', 'form_colour', 'form_thickness',
       'form_material', 'form_discount', 'form_notes', 'form_images', 'form_catalog', 'form_on_sale', 'form_liquidate',
