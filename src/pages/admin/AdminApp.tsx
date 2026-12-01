@@ -835,12 +835,10 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
   const saveOnSale = async (product: Product, checked: boolean) => {
     show('Updating...');
     const specs = { ...((product.specifications as Record<string, unknown>) || {}), onSale: checked } as Record<string, unknown>;
-    if (!checked) delete specs.discount;
     const { error } = await supabase.from('products').update({ specifications: specs }).eq('id', product.id);
     if (error) {
       alert('Could not update On Sale.');
     } else {
-      if (!checked) setDiscountInputs((current) => ({ ...current, [product.id]: '' }));
       await logActivity('UPDATE_PRODUCT', 'product', product.id);
       await onRefresh();
     }
@@ -849,19 +847,31 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
 
   const saveDiscount = async (product: Product) => {
     const raw = (discountInputs[product.id] ?? '').trim();
+    const existingSpecs = (product.specifications as Record<string, unknown>) || {};
     if (raw === '') {
-      await saveOnSale(product, false);
+      if (!existingSpecs.discount) return;
+      show('Updating...');
+      const specs = { ...existingSpecs } as Record<string, unknown>;
+      delete specs.discount;
+      const { error } = await supabase.from('products').update({ specifications: specs }).eq('id', product.id);
+      if (error) {
+        alert('Could not update discount.');
+      } else {
+        await logActivity('UPDATE_PRODUCT', 'product', product.id);
+        await onRefresh();
+      }
+      hide();
       return;
     }
     const value = Number.parseFloat(raw);
     if (!Number.isFinite(value) || value <= 0 || value > 100) {
-      const specs = product.specifications as Record<string, unknown> | null;
-      setDiscountInputs((current) => ({ ...current, [product.id]: (specs?.discount as string) || '' }));
+      setDiscountInputs((current) => ({ ...current, [product.id]: (existingSpecs.discount as string) || '' }));
       return;
     }
     const rounded = Math.ceil(value);
+    if (rounded === Math.ceil(Number(existingSpecs.discount) || 0)) return;
     show('Updating...');
-    const specs = { ...((product.specifications as Record<string, unknown>) || {}), onSale: true, discount: String(rounded) };
+    const specs = { ...existingSpecs, discount: String(rounded) } as Record<string, unknown>;
     const { error } = await supabase.from('products').update({ specifications: specs }).eq('id', product.id);
     if (error) {
       alert('Could not update discount.');
@@ -1202,7 +1212,6 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
               value={discountInputs[p.id] ?? ''}
               onChange={(e) => setDiscountInputs((current) => ({ ...current, [p.id]: e.target.value }))}
               onBlur={() => saveDiscount(p)}
-              disabled={!isOnSale}
               placeholder="%"
               style={{ width: '56px', padding: '0.3rem 0.45rem' }}
               aria-label="Discount percent"
