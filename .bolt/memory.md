@@ -5,6 +5,8 @@
 - Platform connecting customers to merchants via WhatsApp enquiries.
 - Customers submit an enquiry form with optional image attachment; message opens in WhatsApp (`wa.me` click-to-chat).
 - Merchants view and manage submitted enquiries (including attachments) via an admin screen.
+- Admin panel also includes product/inventory management and stock import from an external system.
+- External system is the master source for stock; imports always replace current quantities.
 
 ## Brand personality & voice
 
@@ -13,25 +15,30 @@
 ## Visual design & UX direction
 
 - Framework: Vite + React.
-- Site has a company logo in the header and a hero section with supporting paragraph text.
 - Tailwind-style responsive breakpoints in use (e.g., `sm` = 640px).
-- Hero supporting text hidden on phone-sized screens (`< 640px`); visible on tablets, laptops, and desktops.
-- Logo sizing was adjusted to prevent distortion; logo content itself was not removed.
-- Enquiry form includes image upload field; submission constructs a WhatsApp `wa.me` text message.
-- Admin screen displays enquiry entries with stored attachment references.
-- No broader design-system or styling details inferred yet.
+- Hero supporting text hidden on phone-sized screens (`< 640px`); visible on tablet+.
+- Logo sizing adjusted to prevent distortion; logo content kept intact.
+- Admin inventory list uses click-away inline editing for Price and Stock columns.
+- Admin product Add/Edit screen includes a Stock Code field (maps to external system item code).
+- Admin has multiple tabs: Inventory, Stock Import, Activity Logs, and others.
+- Stock Import tab: Excel (.xlsx) / CSV upload with preview (matched, combined, unmatched, invalid rows) before applying.
+- Activity Logs tab: filter buttons (All / Stock / Product / Settings / Login) plus date sorting.
 
 ## Decisions, constraints & rationale
 
 - Backend uses Supabase storage; attachments stored in a private `enquiry-attachments` bucket (no public URLs by design).
-- WhatsApp `wa.me` links support text only — cannot attach images directly.
-- Fix implemented: after upload, generate a time-limited (24h) signed URL for the image and include it in the WhatsApp message text so the merchant can tap to view it.
-- Image is persisted both to the enquiry record (admin) and surfaced to the merchant via the signed URL in the WhatsApp message.
-- Logo kept intact; only sizing rules adjusted to avoid distortion.
-- Hero supporting text conditionally hidden on mobile to reduce clutter on small screens; retained on tablet+ for context.
+- WhatsApp `wa.me` links support text only — signed URL (24h) for images included in message text.
+- Stock import mode is always Replace; nothing changes until user clicks Apply in the preview.
+- Many-to-one code mapping: multiple external codes can map to one product; quantities are summed and logged as a combined update.
+- Unmatched/invalid rows are skipped and reported, never fatal to the import.
+- Stock Code must be unique per product; duplicate detection warns during import preview.
+- Audit trail is append-only — survives manual stock edits so full history is retained.
+- Activity log entries categorized (Stock, Product, Settings, Login); older entries labeled to avoid breakage.
+- Stock log entries include inline detail: file name and change summary; per-product lines show old → new quantity and source code(s).
 
 ## Open questions & assumptions
 
-- Signed URL validity is 24h; behaviour after expiry (e.g., merchant opens stale link) not addressed.
-- Whether longer-lived links or alternative image delivery should be considered for future iterations.
+- Signed URL validity is 24h; behaviour after expiry not addressed.
+- Whether longer-lived links or alternative image delivery needed for future iterations.
 - No explicit branding, design-system, or accessibility requirements established yet.
+- Log retention policy and pagination/limits for large log histories not yet discussed.
