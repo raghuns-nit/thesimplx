@@ -1,0 +1,3 @@
+[functions.create-admin-user]
+verify_jwt = true
+entrypoint = "./functions/create-admin-user/index.ts"

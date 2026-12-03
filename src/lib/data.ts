@@ -187,6 +187,60 @@ export async function logActivity(
   }
 }
 
+// ── Admin Users ────────────────────────────────────────────
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  created_at: string;
+}
+
+async function callAdminUsersApi<T>(
+  method: 'GET' | 'POST',
+  body?: Record<string, unknown>,
+): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData.session?.access_token;
+  if (!token) return { ok: false, error: 'You are signed out. Please sign in again.' };
+
+  try {
+    const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-admin-user`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      const msg = payload && typeof payload.error === 'string' ? payload.error : 'Something went wrong. Please try again.';
+      return { ok: false, error: msg };
+    }
+    return { ok: true, data: payload as T };
+  } catch {
+    return { ok: false, error: 'Could not reach the server. Please try again.' };
+  }
+}
+
+export async function listAdminUsers(): Promise<AdminUser[]> {
+  const res = await callAdminUsersApi<{ users: AdminUser[] }>('GET');
+  if (!res.ok) {
+    console.error('listAdminUsers:', res.error);
+    return [];
+  }
+  return Array.isArray(res.data.users) ? res.data.users : [];
+}
+
+export async function createAdminUser(
+  email: string,
+  password: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const res = await callAdminUsersApi<{ user: AdminUser }>('POST', { email, password });
+  if (!res.ok) return { ok: false, error: res.error };
+  return { ok: true };
+}
+
 // ── Image Upload ───────────────────────────────────────────
 
 export async function uploadEnquiryAttachment(file: File): Promise<string | null> {

@@ -2,18 +2,19 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useLoader } from '../../context/LoaderContext';
-import { loadCategories, loadProducts, loadEnquiries, loadActivityLogs, loadSettings, loadBrands, saveSettings, insertEnquiry, updateEnquiry, setEnquiryArchived, logActivity, uploadImage, uploadCatalogPdf, deleteStorageImage } from '../../lib/data';
-import type { Category, Product, Enquiry, ActivityLog, Settings, AboutProfile, Brand } from '../../types';
+import { loadCategories, loadProducts, loadEnquiries, loadActivityLogs, loadSettings, loadBrands, saveSettings, insertEnquiry, updateEnquiry, setEnquiryArchived, logActivity, uploadImage, uploadCatalogPdf, deleteStorageImage, listAdminUsers, createAdminUser } from '../../lib/data';
+import type { Category, Product, Enquiry, ActivityLog, Settings, AboutProfile, Brand, AdminUser } from '../../types';
 import {
   LayoutDashboard, FolderTree, Package, Mail, Settings as SettingsIcon, History,
   ClipboardList, LogOut, Menu, X, Plus, Pencil, Trash2, AlertTriangle, IndianRupee,
   Archive, RotateCcw, Tag, PanelLeftClose, PanelLeftOpen, LogIn, ListChecks,
+  Users, UserPlus,
 } from 'lucide-react';
 import Logo from '../../components/Logo';
 import { useFieldLabels } from '../../lib/useFieldLabels';
 import { parseSizeToSft, sftPerAltUnit, stockValueFor, DEFAULT_LABELS, DEFAULT_OPTIONS, type FieldLabelKey, type FieldOptionKey } from '../../lib/fieldLabels';
 
-type Tab = 'dashboard' | 'categories' | 'brands' | 'inventory' | 'enquiries' | 'settings' | 'activity';
+type Tab = 'dashboard' | 'categories' | 'brands' | 'inventory' | 'enquiries' | 'settings' | 'activity' | 'users';
 type ProfileDraft = AboutProfile & { file: File | null };
 
 const defaultColourOptions = ['Black', 'Blue', 'Red', 'Yellow', 'Green', 'White', 'Cream'];
@@ -89,6 +90,7 @@ export default function AdminApp() {
     { id: 'enquiries', label: 'Enquiries', icon: Mail },
     { id: 'settings', label: 'Settings', icon: SettingsIcon },
     { id: 'activity', label: 'Activity Logs', icon: History },
+    { id: 'users', label: 'Admin Users', icon: Users },
   ];
 
   const pendingEnquiries = enquiries.filter((e) => e.status !== 'Closed' && !e.archived).length;
@@ -211,6 +213,7 @@ export default function AdminApp() {
           {tab === 'enquiries' && <EnquiriesTab enquiries={enquiries} onRefresh={refreshAll} />}
           {tab === 'settings' && <SettingsTab settings={settings} onRefresh={refreshAll} />}
           {tab === 'activity' && <ActivityTab logs={logs} />}
+          {tab === 'users' && <AdminUsersTab currentUserEmail={userEmail} onActivityLogged={refreshAll} />}
         </div>
       </div>
 
@@ -2253,6 +2256,120 @@ function ActivityTab({ logs }: { logs: ActivityLog[] }) {
         </button>
       </div>
       {renderTable(visible)}
+    </div>
+  );
+}
+
+// ── Admin Users Tab ────────────────────────────────────────
+
+function AdminUsersTab({ currentUserEmail, onActivityLogged }: { currentUserEmail: string; onActivityLogged: () => Promise<void> }) {
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const { show, hide } = useLoader();
+
+  useEffect(() => {
+    listAdminUsers().then((u) => {
+      setUsers(u);
+      setLoading(false);
+    });
+  }, []);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError('');
+    if (password !== confirmPassword) {
+      setFormError('Passwords do not match.');
+      return;
+    }
+    setSaving(true);
+    const res = await createAdminUser(email.trim(), password);
+    if (!res.ok) {
+      setFormError(res.error || 'Could not create the account. Please try again.');
+      setSaving(false);
+      return;
+    }
+    setShowForm(false);
+    setEmail('');
+    setPassword('');
+    setConfirmPassword('');
+    setSaving(false);
+    await logActivity('CREATE_ADMIN_USER', 'auth', email.trim().toLowerCase());
+    await onActivityLogged();
+    const refreshed = await listAdminUsers();
+    setUsers(refreshed);
+  };
+
+  return (
+    <div className="fade-in">
+      <div style={{ marginBottom: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+        <p className="text-muted" style={{ margin: 0 }}>{loading ? 'Loading...' : `${users.length} admin ${users.length === 1 ? 'user' : 'users'}`}</p>
+        <button className="btn btn-primary" onClick={() => { setShowForm((v) => !v); setFormError(''); }}>
+          <UserPlus size={18} /> {showForm ? 'Cancel' : 'Add Admin User'}
+        </button>
+      </div>
+
+      {showForm && (
+        <form onSubmit={handleCreate} style={{
+          background: 'var(--bg-white)', border: '1px solid var(--border)', borderRadius: 'var(--radius)',
+          padding: '1.5rem', maxWidth: '480px', marginBottom: '1.5rem',
+        }}>
+          <div className="form-group">
+            <label>Email *</label>
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="new.admin@example.com" />
+          </div>
+          <div className="form-group">
+            <label>Password *</label>
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} placeholder="At least 6 characters" />
+          </div>
+          <div className="form-group">
+            <label>Confirm Password *</label>
+            <input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required minLength={6} placeholder="Repeat the password" />
+          </div>
+          {formError && (
+            <p role="alert" style={{ color: 'var(--danger)', fontSize: '0.85rem', margin: '0 0 0.75rem' }}>{formError}</p>
+          )}
+          <button type="submit" className="btn btn-accent" disabled={saving} style={{ width: '100%' }}>
+            {saving ? 'Creating...' : 'Create Admin User'}
+          </button>
+        </form>
+      )}
+
+      {!loading && users.length === 0 ? (
+        <div className="text-center text-muted" style={{ padding: '3rem' }}>No admin users found.</div>
+      ) : (
+        <div style={{ overflowX: 'auto', background: 'var(--bg-white)', border: '1px solid var(--border)', borderRadius: 'var(--radius)' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '520px' }}>
+            <thead>
+              <tr style={{ borderBottom: '2px solid var(--border)', background: 'var(--bg-light)' }}>
+                <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Email</th>
+                <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Created</th>
+                <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Current</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                  <td style={{ padding: '0.75rem 1rem', fontWeight: 600, fontSize: '0.875rem' }}>{u.email || '—'}</td>
+                  <td style={{ padding: '0.75rem 1rem' }}><small>{u.created_at ? new Date(u.created_at).toLocaleDateString() : '—'}</small></td>
+                  <td style={{ padding: '0.75rem 1rem' }}>
+                    {u.email && currentUserEmail && u.email.toLowerCase() === currentUserEmail.toLowerCase() ? (
+                      <span className="badge badge-success">You</span>
+                    ) : (
+                      <span className="text-muted">—</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

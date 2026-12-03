@@ -101,3 +101,9 @@ export interface ActivityLog {
   entity_id: string | null;
   created_at: string;
 }
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  created_at: string;
+}
