@@ -20,9 +20,11 @@
 - Logo sizing adjusted to prevent distortion; logo content kept intact.
 - Admin inventory list uses click-away inline editing for Price and Stock columns.
 - Admin product Add/Edit screen includes a Stock Code field (maps to external system item code).
-- Admin has multiple tabs: Inventory, Stock Import, Activity Logs, and others.
+- Admin tabs include Inventory, Stock Import, Activity Logs, and others.
 - Stock Import tab: Excel (.xlsx) / CSV upload with preview (matched, combined, unmatched, invalid rows) before applying.
-- Activity Logs tab: filter buttons (All / Stock / Product / Settings / Login) plus date sorting.
+- Activity Logs now split into two pill-toggle views with entry counts and per-view empty states:
+  - **Login**: only sign-in records, blue badges.
+  - **Other Changes**: product/category/brand/settings/enquiry updates, orange badges.
 
 ## Decisions, constraints & rationale
 
@@ -33,7 +35,7 @@
 - Unmatched/invalid rows are skipped and reported, never fatal to the import.
 - Stock Code must be unique per product; duplicate detection warns during import preview.
 - Audit trail is append-only — survives manual stock edits so full history is retained.
-- Activity log entries categorized (Stock, Product, Settings, Login); older entries labeled to avoid breakage.
+- Sign-in events are now logged (previously not recorded) with date/time and signed-in email; older entries remain valid.
 - Stock log entries include inline detail: file name and change summary; per-product lines show old → new quantity and source code(s).
 
 ## Open questions & assumptions
@@ -42,3 +44,4 @@
 - Whether longer-lived links or alternative image delivery needed for future iterations.
 - No explicit branding, design-system, or accessibility requirements established yet.
 - Log retention policy and pagination/limits for large log histories not yet discussed.
+- No logout-event logging; only sign-ins are captured so far.
