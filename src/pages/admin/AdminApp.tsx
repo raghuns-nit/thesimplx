@@ -301,7 +301,7 @@ function DashboardTab({ categories, products, enquiries, logs, onNavigate }: {
           <p className="text-muted">No enquiries yet.</p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-            {enquiries.slice(0, 5).map((e) => (
+            {enquiries.filter((e) => !e.archived).slice(0, 5).map((e) => (
               <div key={e.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem', background: 'var(--bg-light)', borderRadius: 'var(--radius-sm)' }}>
                 <div>
                   <strong style={{ fontSize: '0.875rem' }}>{e.name}</strong>
