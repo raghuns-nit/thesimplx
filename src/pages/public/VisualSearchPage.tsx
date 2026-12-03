@@ -337,17 +337,22 @@ export default function VisualSearchPage() {
                 Analyzing image...
               </div>
             )}
-            {!analyzing && uploadedSignature && (
-              <div style={{ marginTop: '0.75rem' }}>
-                <button className="btn btn-outline btn-block" onClick={reset} style={{ fontSize: '0.85rem' }}>
-                  <Search size={15} /> Search Another
-                </button>
-              </div>
-            )}
           </div>
 
           {/* Right panel: category picker + results */}
           <div className="visual-search-controls" style={{ flex: 1, minWidth: 0, width: narrowViewport ? '100%' : undefined }}>
+            {/* Find button */}
+            {!analyzing && uploadedSignature && !hasSearched && (
+              <button
+                className="btn btn-accent"
+                onClick={handleCategorySearch}
+                disabled={loadingProducts || computingSignatures}
+                style={{ width: '100%', padding: '0.75rem', marginBottom: '1rem' }}
+              >
+                <Search size={18} /> Find Matching Products
+              </button>
+            )}
+
             {/* Category Picker */}
             {!analyzing && uploadedSignature && !hasSearched && (
               <div style={{
@@ -402,14 +407,6 @@ export default function VisualSearchPage() {
                     </button>
                   ))}
                 </div>
-                <button
-                  className="btn btn-accent"
-                  onClick={handleCategorySearch}
-                  disabled={loadingProducts || computingSignatures}
-                  style={{ width: '100%', padding: '0.75rem' }}
-                >
-                  <Search size={18} /> Find Matching Products
-                </button>
                 {(loadingProducts || computingSignatures) && (
                   <p style={{ textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.75rem' }}>
                     {computingSignatures
@@ -417,6 +414,14 @@ export default function VisualSearchPage() {
                       : 'Loading products...'}
                   </p>
                 )}
+              </div>
+            )}
+
+            {!analyzing && uploadedSignature && !hasSearched && (
+              <div style={{ marginBottom: '1.5rem' }}>
+                <button className="btn btn-outline btn-block" onClick={reset} style={{ fontSize: '0.85rem' }}>
+                  <Search size={15} /> Search Another
+                </button>
               </div>
             )}
 
