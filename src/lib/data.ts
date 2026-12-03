@@ -163,7 +163,7 @@ export async function loadActivityLogs(): Promise<ActivityLog[]> {
     .from('activity_logs')
     .select('*')
     .order('created_at', { ascending: false })
-    .limit(200);
+    .limit(500);
   if (error) { console.error('loadActivityLogs:', error); return []; }
   return data || [];
 }
@@ -172,6 +172,7 @@ export async function logActivity(
   action: string,
   entityType: string,
   entityId: string,
+  details?: string,
 ): Promise<void> {
   try {
     const { data: { user } } = await supabase.auth.getUser();
@@ -180,6 +181,7 @@ export async function logActivity(
       action,
       entity_type: entityType,
       entity_id: entityId,
+      ...(details ? { details } : {}),
     });
     if (error) console.error('logActivity:', error);
   } catch (e) {

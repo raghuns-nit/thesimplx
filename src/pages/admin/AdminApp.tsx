@@ -371,7 +371,7 @@ function CategoriesTab({ categories, onRefresh }: { categories: Category[]; prod
         }
         const { error } = await supabase.from('categories').update(updates).eq('id', editing.id);
         if (error) throw error;
-        await logActivity('UPDATE_CATEGORY', 'category', editing.id);
+        await logActivity('UPDATE_CATEGORY', 'category', editing.id, `Updated category "${name.trim()}"`);
       } else {
         if (!image) { hide(); alert('Please select a category image.'); return; }
         const imageUrl = await uploadImage(image, 'categories', `${slug}.jpg`);
@@ -379,7 +379,7 @@ function CategoriesTab({ categories, onRefresh }: { categories: Category[]; prod
           name, slug, description: desc, image_url: imageUrl, sort_order: categories.length,
         }).select().single();
         if (error) throw error;
-        await logActivity('CREATE_CATEGORY', 'category', newCat.id);
+        await logActivity('CREATE_CATEGORY', 'category', newCat.id, `Created category "${name.trim()}"`);
       }
       setShowModal(false);
       await onRefresh();
@@ -396,7 +396,7 @@ function CategoriesTab({ categories, onRefresh }: { categories: Category[]; prod
     show('Deleting...');
     const { error } = await supabase.from('categories').delete().eq('id', id);
     if (error) { alert('Error deleting category.'); }
-    else await logActivity('DELETE_CATEGORY', 'category', id);
+    else await logActivity('DELETE_CATEGORY', 'category', id, `Deleted category "${name}"`);
     await onRefresh();
   };
 
@@ -534,7 +534,7 @@ function BrandsTab({ brands, products, onRefresh }: { brands: Brand[]; products:
         }
         const { error } = await supabase.from('brands').update(updates).eq('id', editing.id);
         if (error) throw error;
-        await logActivity('UPDATE_BRAND', 'brand', editing.id);
+        await logActivity('UPDATE_BRAND', 'brand', editing.id, `Updated brand "${name.trim()}"`);
       } else {
         let imageUrl: string | null = null;
         if (image) {
@@ -545,7 +545,7 @@ function BrandsTab({ brands, products, onRefresh }: { brands: Brand[]; products:
           image_url: imageUrl, sort_order: brands.length,
         }).select().single();
         if (error) throw error;
-        await logActivity('CREATE_BRAND', 'brand', newBrand.id);
+        await logActivity('CREATE_BRAND', 'brand', newBrand.id, `Created brand "${name.trim()}"`);
       }
       setShowModal(false);
       await onRefresh();
@@ -566,7 +566,7 @@ function BrandsTab({ brands, products, onRefresh }: { brands: Brand[]; products:
     show('Deleting...');
     const { error } = await supabase.from('brands').delete().eq('id', id);
     if (error) { alert('Error deleting brand.'); }
-    else await logActivity('DELETE_BRAND', 'brand', id);
+    else await logActivity('DELETE_BRAND', 'brand', id, `Deleted brand "${brandName}"`);
     await onRefresh();
   };
 
@@ -788,7 +788,7 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
       alert('Could not update stock.');
       setStockInputs((current) => ({ ...current, [product.id]: String(product.stock_quantity ?? 0) }));
     } else {
-      await logActivity('UPDATE_STOCK', 'product', product.id);
+      await logActivity('UPDATE_STOCK', 'product', product.id, `Stock for "${product.name}": ${product.stock_quantity ?? 0} → ${rounded}`);
       await onRefresh();
     }
     hide();
@@ -816,7 +816,7 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
       alert('Could not update price.');
       setPriceInputs((current) => ({ ...current, [product.id]: product.price == null ? '' : String(product.price) }));
     } else {
-      await logActivity('UPDATE_PRODUCT', 'product', product.id);
+      await logActivity('UPDATE_PRODUCT', 'product', product.id, `Price for "${product.name}": ${product.price ?? 0} → ${rounded}`);
       await onRefresh();
     }
     hide();
@@ -829,7 +829,7 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
     if (error) {
       alert('Could not update unit.');
     } else {
-      await logActivity('UPDATE_PRODUCT', 'product', product.id);
+      await logActivity('UPDATE_PRODUCT', 'product', product.id, `Unit for "${product.name}": ${product.unit || 'Sft'} → ${newUnit}`);
       await onRefresh();
     }
     hide();
@@ -842,7 +842,7 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
     if (error) {
       alert('Could not update On Sale.');
     } else {
-      await logActivity('UPDATE_PRODUCT', 'product', product.id);
+      await logActivity('UPDATE_PRODUCT', 'product', product.id, `On Sale for "${product.name}": ${checked ? 'enabled' : 'disabled'}`);
       await onRefresh();
     }
     hide();
@@ -860,7 +860,7 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
       if (error) {
         alert('Could not update discount.');
       } else {
-        await logActivity('UPDATE_PRODUCT', 'product', product.id);
+        await logActivity('UPDATE_PRODUCT', 'product', product.id, `Discount for "${product.name}": removed`);
         await onRefresh();
       }
       hide();
@@ -880,7 +880,7 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
       alert('Could not update discount.');
     } else {
       setDiscountInputs((current) => ({ ...current, [product.id]: String(rounded) }));
-      await logActivity('UPDATE_PRODUCT', 'product', product.id);
+      await logActivity('UPDATE_PRODUCT', 'product', product.id, `Discount for "${product.name}": ${existingSpecs.discount ? existingSpecs.discount + '% → ' : ''}${rounded}%`);
       await onRefresh();
     }
     hide();
@@ -892,7 +892,7 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
     if (error) {
       alert('Could not update Liquidate.');
     } else {
-      await logActivity('UPDATE_PRODUCT', 'product', product.id);
+      await logActivity('UPDATE_PRODUCT', 'product', product.id, `Liquidate for "${product.name}": ${checked ? 'enabled' : 'disabled'}`);
       await onRefresh();
     }
     hide();
@@ -911,7 +911,7 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
       alert('Could not update alternate unit.');
     } else {
       if (!newAltUnit) setAltQtyInputs((current) => ({ ...current, [product.id]: '' }));
-      await logActivity('UPDATE_PRODUCT', 'product', product.id);
+      await logActivity('UPDATE_PRODUCT', 'product', product.id, `Alt. unit for "${product.name}": ${product.alt_unit || 'None'} → ${newAltUnit || 'None'}`);
       await onRefresh();
     }
     hide();
@@ -932,7 +932,7 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
       alert('Could not update quantity per alternate unit.');
       setAltQtyInputs((current) => ({ ...current, [product.id]: product.alt_qty == null ? '' : String(product.alt_qty) }));
     } else {
-      await logActivity('UPDATE_PRODUCT', 'product', product.id);
+      await logActivity('UPDATE_PRODUCT', 'product', product.id, `Alt. unit qty for "${product.name}": ${product.alt_qty ?? '—'} → ${next ?? '—'}`);
       await onRefresh();
     }
     hide();
@@ -943,7 +943,7 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
     show('Deleting...');
     const { error } = await supabase.from('products').delete().eq('id', product.id);
     if (error) { alert('Error deleting product.'); }
-    else await logActivity('DELETE_PRODUCT', 'product', product.id);
+    else await logActivity('DELETE_PRODUCT', 'product', product.id, `Deleted product "${product.name}"`);
     await onRefresh();
     hide();
   };
@@ -973,15 +973,13 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
           name: quickName.trim(), slug, description: quickDesc.trim(), image_url: imageUrl, sort_order: categories.length,
         }).select().single();
         if (error) throw error;
-        await logActivity('CREATE_CATEGORY', 'category', created.id);
-        setFormCategoryId(created.id);
+        await logActivity('CREATE_CATEGORY', 'category', created.id, `Created category "${quickName.trim()}"`);
       } else {
         const { data: created, error } = await supabase.from('brands').insert({
           name: quickName.trim(), slug, url: null, description: quickDesc.trim(), image_url: imageUrl, sort_order: brands.length,
         }).select().single();
         if (error) throw error;
-        await logActivity('CREATE_BRAND', 'brand', created.id);
-        setBrand(created.name);
+        await logActivity('CREATE_BRAND', 'brand', created.id, `Created brand "${quickName.trim()}"`);
       }
       setQuickAdd(null);
       await onRefresh();
@@ -1122,7 +1120,7 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
         else if (removeCatalog) updateFields.catalog_url = null;
         const { error } = await supabase.from('products').update(updateFields).eq('id', editing.id);
         if (error) throw error;
-        await logActivity('UPDATE_PRODUCT', 'product', editing.id);
+        await logActivity('UPDATE_PRODUCT', 'product', editing.id, `Updated product "${name.trim()}"`);
       } else {
         if (!images || images.length === 0) { hide(); alert('Please select at least one product image.'); return; }
         const catSlug = cat ? cat.slug : '';
@@ -1143,7 +1141,7 @@ function InventoryTab({ categories, brands, products, settings, onRefresh }: {
         if (catalogUrl) insertFields.catalog_url = catalogUrl;
         const { data: newProduct, error } = await supabase.from('products').insert(insertFields).select().single();
         if (error) throw error;
-        await logActivity('CREATE_PRODUCT', 'product', newProduct.id);
+        await logActivity('CREATE_PRODUCT', 'product', newProduct.id, `Created product "${name.trim()}" (SKU: ${sku})`);
       }
 
       setShowProductModal(false);
@@ -1596,7 +1594,7 @@ function EnquiriesTab({ enquiries, onRefresh }: { enquiries: Enquiry[]; onRefres
   const handleArchive = async (e: Enquiry) => {
     show('Archiving...');
     const ok = await setEnquiryArchived(e.id, true);
-    if (ok) await logActivity('ARCHIVE_ENQUIRY', 'enquiry', e.id);
+    if (ok) await logActivity('ARCHIVE_ENQUIRY', 'enquiry', e.id, `Archived enquiry from ${e.name}`);
     await onRefresh();
     hide();
   };
@@ -1604,7 +1602,7 @@ function EnquiriesTab({ enquiries, onRefresh }: { enquiries: Enquiry[]; onRefres
   const handleUnarchive = async (e: Enquiry) => {
     show('Restoring...');
     const ok = await setEnquiryArchived(e.id, false);
-    if (ok) await logActivity('UNARCHIVE_ENQUIRY', 'enquiry', e.id);
+    if (ok) await logActivity('UNARCHIVE_ENQUIRY', 'enquiry', e.id, `Unarchived enquiry from ${e.name}`);
     await onRefresh();
     hide();
   };
@@ -1625,7 +1623,7 @@ function EnquiriesTab({ enquiries, onRefresh }: { enquiries: Enquiry[]; onRefres
     if (!editing) return;
     show('Saving...');
     await updateEnquiry(editing.id, { assignee: assignee.trim(), status, comment: comment.trim() });
-    await logActivity('UPDATE_ENQUIRY', 'enquiry', editing.id);
+    await logActivity('UPDATE_ENQUIRY', 'enquiry', editing.id, `Updated enquiry from ${editing.name}`);
     setShowModal(false);
     await onRefresh();
     hide();
@@ -1887,7 +1885,7 @@ function SettingsTab({ settings, onRefresh }: { settings: Settings | null; onRef
       visual_search_variance_weight: Number(visualForm.varianceWeight.toFixed(2)),
     });
     if (ok) {
-      await logActivity('UPDATE_SETTINGS', 'settings', 'global');
+      await logActivity('UPDATE_SETTINGS', 'settings', 'global', 'Updated store settings');
       await onRefresh();
       alert('Settings saved successfully!');
     } else {
@@ -2186,10 +2184,84 @@ function FieldNamesValuesSection({ settings, labelDraft, setLabelDraft, optionDr
 
 function ActivityTab({ logs }: { logs: ActivityLog[] }) {
   const [view, setView] = useState<'login' | 'other'>('other');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [userFilter, setUserFilter] = useState('');
+  const [actionFilter, setActionFilter] = useState('');
+  const [textFilter, setTextFilter] = useState('');
+
+  const resetFilters = () => {
+    setDateFrom(''); setDateTo(''); setUserFilter(''); setActionFilter(''); setTextFilter('');
+  };
 
   const loginLogs = logs.filter((l) => l.entity_type === 'auth');
   const otherLogs = logs.filter((l) => l.entity_type !== 'auth');
-  const visible = view === 'login' ? loginLogs : otherLogs;
+  const base = view === 'login' ? loginLogs : otherLogs;
+
+  const allUsers = Array.from(new Set(base.map((l) => l.username).filter(Boolean))).sort();
+  const allActions = Array.from(new Set(base.map((l) => l.action).filter(Boolean))).sort();
+
+  const filtered = base.filter((l) => {
+    if (dateFrom && (!l.created_at || l.created_at.slice(0, 10) < dateFrom)) return false;
+    if (dateTo && (!l.created_at || l.created_at.slice(0, 10) > dateTo)) return false;
+    if (userFilter && l.username !== userFilter) return false;
+    if (actionFilter && l.action !== actionFilter) return false;
+    if (textFilter) {
+      const hay = `${l.action || ''} ${l.username || ''} ${l.entity_type || ''} ${l.entity_id || ''} ${l.details || ''}`.toLowerCase();
+      if (!hay.includes(textFilter.toLowerCase())) return false;
+    }
+    return true;
+  });
+  const visible = filtered;
+
+  const filterBar = (
+    <div style={{
+      display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end',
+      background: 'var(--bg-white)', border: '1px solid var(--border)', borderRadius: 'var(--radius)',
+      padding: '1rem 1.25rem', marginBottom: '1.25rem',
+    }}>
+      <div className="form-group" style={{ margin: 0, minWidth: '130px', flex: '1 1 130px' }}>
+        <label style={{ fontSize: '0.75rem' }}>From Date</label>
+        <input type="date" value={dateFrom || ''} onChange={(e) => setDateFrom(e.target.value || '')} style={{ padding: '0.4rem 0.6rem', fontSize: '0.85rem' }} />
+      </div>
+      <div className="form-group" style={{ margin: 0, minWidth: '130px', flex: '1 1 130px' }}>
+        <label style={{ fontSize: '0.75rem' }}>To Date</label>
+        <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} style={{ padding: '0.4rem 0.6rem', fontSize: '0.85rem' }} />
+      </div>
+      <div className="form-group" style={{ margin: 0, minWidth: '150px', flex: '1 1 150px' }}>
+        <label style={{ fontSize: '0.75rem' }}>User</label>
+        <select value={userFilter} onChange={(e) => setUserFilter(e.target.value)} style={{ padding: '0.4rem 0.6rem', fontSize: '0.85rem' }}>
+          <option value="">All users</option>
+          {allUsers.map((u) => <option key={u} value={u || ''}>{u}</option>)}
+        </select>
+      </div>
+      <div className="form-group" style={{ margin: 0, minWidth: '150px', flex: '1 1 150px' }}>
+        <label style={{ fontSize: '0.75rem' }}>Action</label>
+        <select value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} style={{ padding: '0.4rem 0.6rem', fontSize: '0.85rem' }}>
+          <option value="">All actions</option>
+          {allActions.map((a) => <option key={a} value={a || ''}>{a}</option>)}
+        </select>
+      </div>
+      <div className="form-group" style={{ margin: 0, minWidth: '180px', flex: '2 1 180px' }}>
+        <label style={{ fontSize: '0.75rem' }}>Search Details</label>
+        <input
+          type="text"
+          value={textFilter}
+          onChange={(e) => setTextFilter(e.target.value)}
+          placeholder="Search in action, user, details..."
+          style={{ padding: '0.4rem 0.6rem', fontSize: '0.85rem' }}
+        />
+      </div>
+      <button
+        type="button"
+        className="btn btn-outline"
+        onClick={resetFilters}
+        style={{ padding: '0.45rem 0.9rem', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+      >
+        <RotateCcw size={14} /> Reset
+      </button>
+    </div>
+  );
 
   const renderTable = (entries: ActivityLog[]) => {
     if (entries.length === 0) {
@@ -2199,14 +2271,14 @@ function ActivityTab({ logs }: { logs: ActivityLog[] }) {
     }
     return (
       <div style={{ overflowX: 'auto', background: 'var(--bg-white)', border: '1px solid var(--border)', borderRadius: 'var(--radius)' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '760px' }}>
           <thead>
             <tr style={{ borderBottom: '2px solid var(--border)', background: 'var(--bg-light)' }}>
               <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Date</th>
               <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>User</th>
               <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Action</th>
               <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Entity</th>
-              <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>ID</th>
+              <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Details</th>
             </tr>
           </thead>
           <tbody>
@@ -2216,7 +2288,13 @@ function ActivityTab({ logs }: { logs: ActivityLog[] }) {
                 <td style={{ padding: '0.75rem 1rem' }}>{l.username || '—'}</td>
                 <td style={{ padding: '0.75rem 1rem' }}><span className={view === 'login' ? 'badge badge-info' : 'badge badge-warning'}>{l.action || '—'}</span></td>
                 <td style={{ padding: '0.75rem 1rem' }}>{l.entity_type || '—'}</td>
-                <td style={{ padding: '0.75rem 1rem' }}><small className="text-muted">{l.entity_id || '—'}</small></td>
+                <td style={{ padding: '0.75rem 1rem' }}>
+                  {l.details ? (
+                    <small style={{ fontSize: '0.8rem' }}>{l.details}</small>
+                  ) : (
+                    <small className="text-muted">—</small>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -2255,6 +2333,10 @@ function ActivityTab({ logs }: { logs: ActivityLog[] }) {
           <LogIn size={16} /> Login ({loginLogs.length})
         </button>
       </div>
+      {filterBar}
+      <p className="text-muted" style={{ fontSize: '0.8rem', margin: '0 0 0.75rem' }}>
+        Showing {visible.length} of {base.length} entries
+      </p>
       {renderTable(visible)}
     </div>
   );
@@ -2299,7 +2381,7 @@ function AdminUsersTab({ currentUserEmail, onActivityLogged }: { currentUserEmai
     setPassword('');
     setConfirmPassword('');
     setSaving(false);
-    await logActivity('CREATE_ADMIN_USER', 'auth', email.trim().toLowerCase());
+    await logActivity('CREATE_ADMIN_USER', 'auth', email.trim().toLowerCase(), `Created admin user "${email.trim().toLowerCase()}"`);
     await onActivityLogged();
     const refreshed = await listAdminUsers();
     setUsers(refreshed);

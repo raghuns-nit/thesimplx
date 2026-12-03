@@ -99,6 +99,7 @@ export interface ActivityLog {
   action: string | null;
   entity_type: string | null;
   entity_id: string | null;
+  details: string | null;
   created_at: string;
 }
 
