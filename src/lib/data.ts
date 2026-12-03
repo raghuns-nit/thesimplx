@@ -209,14 +209,24 @@ async function callAdminUsersApi<T>(
     { method, body },
   );
   if (error) {
-    const msg = typeof (error as { message?: string }).message === 'string' ? (error as { message: string }).message : '';
-    if (msg.includes('401') || msg.toLowerCase().includes('unauthorized') || msg.toLowerCase().includes('jwt')) {
-      return { ok: false, error: 'Your session has expired. Please sign in again.' };
+    let serverMessage = '';
+    const context = (error as { context?: Response }).context;
+    if (context && typeof (context as Response).json === 'function') {
+      try {
+        const payload = await (context as Response).json();
+        if (payload && typeof payload.error === 'string') serverMessage = payload.error;
+      } catch {
+        // body unreadable — fall through to generic handling
+      }
     }
-    if (msg.includes('409') || msg.toLowerCase().includes('already')) {
-      return { ok: false, error: 'An account with this email already exists.' };
+    if (serverMessage) return { ok: false, error: serverMessage };
+    if (error.name === 'FunctionsHttpError') {
+      const status = context?.status ?? 0;
+      if (status === 401) return { ok: false, error: 'Your session has expired. Please sign in again.' };
+      if (status === 409) return { ok: false, error: 'An account with this email already exists.' };
+      return { ok: false, error: 'The server could not complete the request. Please try again.' };
     }
-    return { ok: false, error: 'Something went wrong. Please try again.' };
+    return { ok: false, error: 'Could not reach the server. Please check your connection and try again.' };
   }
   if (data && typeof data.error === 'string') {
     return { ok: false, error: data.error };
