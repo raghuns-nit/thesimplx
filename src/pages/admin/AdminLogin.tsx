@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useLoader } from '../../context/LoaderContext';
+import { logActivity } from '../../lib/data';
 import { Lock, Mail } from 'lucide-react';
 import Logo from '../../components/Logo';
 
@@ -36,6 +37,7 @@ export default function AdminLogin() {
     }
 
     if (data.session) {
+      await logActivity('LOGIN', 'auth', data.user?.id || email.trim());
       navigate('/admin');
     }
   };

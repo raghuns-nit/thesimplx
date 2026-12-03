@@ -7,7 +7,7 @@ import type { Category, Product, Enquiry, ActivityLog, Settings, AboutProfile, B
 import {
   LayoutDashboard, FolderTree, Package, Mail, Settings as SettingsIcon, History,
   ClipboardList, LogOut, Menu, X, Plus, Pencil, Trash2, AlertTriangle, IndianRupee,
-  Archive, RotateCcw, Tag, PanelLeftClose, PanelLeftOpen,
+  Archive, RotateCcw, Tag, PanelLeftClose, PanelLeftOpen, LogIn, ListChecks,
 } from 'lucide-react';
 import Logo from '../../components/Logo';
 import { useFieldLabels } from '../../lib/useFieldLabels';
@@ -2182,36 +2182,77 @@ function FieldNamesValuesSection({ settings, labelDraft, setLabelDraft, optionDr
 // ── Activity Tab ───────────────────────────────────────────
 
 function ActivityTab({ logs }: { logs: ActivityLog[] }) {
+  const [view, setView] = useState<'login' | 'other'>('other');
+
+  const loginLogs = logs.filter((l) => l.entity_type === 'auth');
+  const otherLogs = logs.filter((l) => l.entity_type !== 'auth');
+  const visible = view === 'login' ? loginLogs : otherLogs;
+
+  const renderTable = (entries: ActivityLog[]) => {
+    if (entries.length === 0) {
+      return <div className="text-center text-muted" style={{ padding: '3rem' }}>
+        {view === 'login' ? 'No login activity yet.' : 'No activity yet.'}
+      </div>;
+    }
+    return (
+      <div style={{ overflowX: 'auto', background: 'var(--bg-white)', border: '1px solid var(--border)', borderRadius: 'var(--radius)' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <thead>
+            <tr style={{ borderBottom: '2px solid var(--border)', background: 'var(--bg-light)' }}>
+              <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Date</th>
+              <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>User</th>
+              <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Action</th>
+              <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Entity</th>
+              <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>ID</th>
+            </tr>
+          </thead>
+          <tbody>
+            {entries.map((l) => (
+              <tr key={l.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                <td style={{ padding: '0.75rem 1rem' }}><small>{l.created_at ? new Date(l.created_at).toLocaleString() : '—'}</small></td>
+                <td style={{ padding: '0.75rem 1rem' }}>{l.username || '—'}</td>
+                <td style={{ padding: '0.75rem 1rem' }}><span className={view === 'login' ? 'badge badge-info' : 'badge badge-warning'}>{l.action || '—'}</span></td>
+                <td style={{ padding: '0.75rem 1rem' }}>{l.entity_type || '—'}</td>
+                <td style={{ padding: '0.75rem 1rem' }}><small className="text-muted">{l.entity_id || '—'}</small></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
   return (
     <div className="fade-in">
-      {logs.length === 0 ? (
-        <div className="text-center text-muted" style={{ padding: '3rem' }}>No activity yet.</div>
-      ) : (
-        <div style={{ overflowX: 'auto', background: 'var(--bg-white)', border: '1px solid var(--border)', borderRadius: 'var(--radius)' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ borderBottom: '2px solid var(--border)', background: 'var(--bg-light)' }}>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Date</th>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>User</th>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Action</th>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Entity</th>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}>ID</th>
-              </tr>
-            </thead>
-            <tbody>
-              {logs.map((l) => (
-                <tr key={l.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                  <td style={{ padding: '0.75rem 1rem' }}><small>{l.created_at ? new Date(l.created_at).toLocaleString() : '—'}</small></td>
-                  <td style={{ padding: '0.75rem 1rem' }}>{l.username || '—'}</td>
-                  <td style={{ padding: '0.75rem 1rem' }}><span className="badge badge-warning">{l.action || '—'}</span></td>
-                  <td style={{ padding: '0.75rem 1rem' }}>{l.entity_type || '—'}</td>
-                  <td style={{ padding: '0.75rem 1rem' }}><small className="text-muted">{l.entity_id || '—'}</small></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
+        <button
+          onClick={() => setView('other')}
+          style={{
+            display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
+            padding: '0.5rem 1.1rem', borderRadius: 'var(--radius-full)',
+            border: `2px solid ${view === 'other' ? 'var(--accent)' : 'var(--border-strong)'}`,
+            background: view === 'other' ? 'var(--accent-light)' : 'var(--bg-white)',
+            color: view === 'other' ? 'var(--accent)' : 'var(--text-main)',
+            fontWeight: 600, fontSize: '0.875rem', cursor: 'pointer', transition: 'all 0.2s',
+          }}
+        >
+          <ListChecks size={16} /> Other Changes ({otherLogs.length})
+        </button>
+        <button
+          onClick={() => setView('login')}
+          style={{
+            display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
+            padding: '0.5rem 1.1rem', borderRadius: 'var(--radius-full)',
+            border: `2px solid ${view === 'login' ? 'var(--accent)' : 'var(--border-strong)'}`,
+            background: view === 'login' ? 'var(--accent-light)' : 'var(--bg-white)',
+            color: view === 'login' ? 'var(--accent)' : 'var(--text-main)',
+            fontWeight: 600, fontSize: '0.875rem', cursor: 'pointer', transition: 'all 0.2s',
+          }}
+        >
+          <LogIn size={16} /> Login ({loginLogs.length})
+        </button>
+      </div>
+      {renderTable(visible)}
     </div>
   );
 }
