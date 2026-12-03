@@ -5,8 +5,7 @@
 - Platform connecting customers to merchants via WhatsApp enquiries.
 - Customers submit an enquiry form with optional image attachment; message opens in WhatsApp (`wa.me` click-to-chat).
 - Merchants view and manage submitted enquiries (including attachments) via an admin screen.
-- Admin panel also includes product/inventory management and stock import from an external system.
-- External system is the master source for stock; imports always replace current quantities.
+- Admin panel includes product/inventory management, stock import from an external system (master source for stock), and admin user management.
 
 ## Brand personality & voice
 
@@ -15,33 +14,34 @@
 ## Visual design & UX direction
 
 - Framework: Vite + React.
-- Tailwind-style responsive breakpoints in use (e.g., `sm` = 640px).
-- Hero supporting text hidden on phone-sized screens (`< 640px`); visible on tablet+.
-- Logo sizing adjusted to prevent distortion; logo content kept intact.
+- Tailwind-style responsive breakpoints in use (`sm` = 640px); hero supporting text hidden on phone screens.
+- Logo sizing adjusted to prevent distortion.
 - Admin inventory list uses click-away inline editing for Price and Stock columns.
-- Admin product Add/Edit screen includes a Stock Code field (maps to external system item code).
-- Admin tabs include Inventory, Stock Import, Activity Logs, and others.
+- Admin sidebar tabs include Inventory, Stock Import, Activity Logs, Admin Users, and others.
 - Stock Import tab: Excel (.xlsx) / CSV upload with preview (matched, combined, unmatched, invalid rows) before applying.
-- Activity Logs now split into two pill-toggle views with entry counts and per-view empty states:
-  - **Login**: only sign-in records, blue badges.
-  - **Other Changes**: product/category/brand/settings/enquiry updates, orange badges.
+- Activity Logs split into two pill-toggle views with entry counts and per-view empty states:
+  - **Login**: sign-in records, blue badges.
+  - **Other Changes**: product/category/brand/settings/enquiry/user changes, orange badges.
+- Admin Users tab: lists admin accounts (email, creation date, "You" marker for signed-in account); "Add Admin User" opens a form with email + password (typed twice, min 6 chars).
 
 ## Decisions, constraints & rationale
 
-- Backend uses Supabase storage; attachments stored in a private `enquiry-attachments` bucket (no public URLs by design).
+- Backend uses Supabase storage; attachments in a private `enquiry-attachments` bucket (no public URLs by design).
 - WhatsApp `wa.me` links support text only — signed URL (24h) for images included in message text.
 - Stock import mode is always Replace; nothing changes until user clicks Apply in the preview.
-- Many-to-one code mapping: multiple external codes can map to one product; quantities are summed and logged as a combined update.
-- Unmatched/invalid rows are skipped and reported, never fatal to the import.
+- Many-to-one code mapping: multiple external codes can map to one product; quantities summed and logged as a combined update.
+- Unmatched/invalid rows are skipped and reported, never fatal.
 - Stock Code must be unique per product; duplicate detection warns during import preview.
-- Audit trail is append-only — survives manual stock edits so full history is retained.
-- Sign-in events are now logged (previously not recorded) with date/time and signed-in email; older entries remain valid.
-- Stock log entries include inline detail: file name and change summary; per-product lines show old → new quantity and source code(s).
+- Audit trail is append-only — survives manual stock edits.
+- Sign-in events logged with date/time and signed-in email; older entries remain valid.
+- Admin user creation done via an edge function callable only by a signed-in admin (server-side privilege required); creation is logged in Activity Logs ("Other Changes").
+- New admin accounts are auto-confirmed — no email verification step; users can sign in immediately with set credentials.
 
 ## Open questions & assumptions
 
 - Signed URL validity is 24h; behaviour after expiry not addressed.
-- Whether longer-lived links or alternative image delivery needed for future iterations.
 - No explicit branding, design-system, or accessibility requirements established yet.
 - Log retention policy and pagination/limits for large log histories not yet discussed.
-- No logout-event logging; only sign-ins are captured so far.
+- No logout-event logging; only sign-ins are captured.
+- No roles/permissions model yet — all admin accounts have equal access; no ability to delete or edit admin accounts, only create.
+- Password policies beyond min 6 chars not defined; no password reset flow yet.
