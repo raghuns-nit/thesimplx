@@ -202,27 +202,26 @@ async function callAdminUsersApi<T>(
   body?: Record<string, unknown>,
 ): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
   const { data: sessionData } = await supabase.auth.getSession();
-  const token = sessionData.session?.access_token;
-  if (!token) return { ok: false, error: 'You are signed out. Please sign in again.' };
+  if (!sessionData.session) return { ok: false, error: 'You are signed out. Please sign in again.' };
 
-  try {
-    const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-admin-user`, {
-      method,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const payload = await response.json().catch(() => null);
-    if (!response.ok) {
-      const msg = payload && typeof payload.error === 'string' ? payload.error : 'Something went wrong. Please try again.';
-      return { ok: false, error: msg };
+  const { data, error } = await supabase.functions.invoke<{ error?: string } & Record<string, unknown>>(
+    'create-admin-user',
+    { method, body },
+  );
+  if (error) {
+    const msg = typeof (error as { message?: string }).message === 'string' ? (error as { message: string }).message : '';
+    if (msg.includes('401') || msg.toLowerCase().includes('unauthorized') || msg.toLowerCase().includes('jwt')) {
+      return { ok: false, error: 'Your session has expired. Please sign in again.' };
     }
-    return { ok: true, data: payload as T };
-  } catch {
-    return { ok: false, error: 'Could not reach the server. Please try again.' };
+    if (msg.includes('409') || msg.toLowerCase().includes('already')) {
+      return { ok: false, error: 'An account with this email already exists.' };
+    }
+    return { ok: false, error: 'Something went wrong. Please try again.' };
   }
+  if (data && typeof data.error === 'string') {
+    return { ok: false, error: data.error };
+  }
+  return { ok: true, data: data as T };
 }
 
 export async function listAdminUsers(): Promise<AdminUser[]> {
